@@ -39,6 +39,17 @@ namespace Xianxia.Rules
             return true;
         }
 
+        // 整个取走构件、不留料（构件变成东西时用，例如着火）；之后按支撑重算
+        public Part TakePart(int fx, int fy)
+        {
+            var p = Get(BigOf(fx, fy)); if (p == null) return default;
+            int k = LocalOf(fx, fy); var part = p.Parts[k];
+            if (part.Kind == PartKind.None) return part;
+            p.Parts[k] = default;
+            AfterPartsChanged(fx, fy);
+            return part;
+        }
+
         // 拆：收回八成，两成落在原地
         public Dictionary<Mat, float> Remove(int fx, int fy)
         {

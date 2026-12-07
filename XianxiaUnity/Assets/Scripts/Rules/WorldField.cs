@@ -55,6 +55,7 @@ namespace Xianxia.Rules
         public Land Terrain;   // 类名 Land，避免和 UnityEngine.Terrain 重名
         public Climate Climate;
         public Water Water;
+        public Matter Matter;
         public Shape Shape;                        // 1b-2a 细格：开天之后的改动，不进开天存档
         public float[] Anomaly;                    // 今年的年际起伏（每年正月刷新）
         public Mulberry32 Rng;
@@ -105,7 +106,7 @@ namespace Xianxia.Rules
             AttachShape();
         }
 
-        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; }
+        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); }
 
         static readonly float[][] RockAff = { Land.RockAffinity(RockKind.Stone), Land.RockAffinity(RockKind.Igneous), Land.RockAffinity(RockKind.Ore) };
         // 万物五行亲近：岩层 + 地表水 + 表土 + 热（1b-3 接上生物）
@@ -135,6 +136,7 @@ namespace Xianxia.Rules
             if (Shape != null && Shape.RerouteDirty) { Water.Reroute(); Shape.RerouteDirty = false; }   // 有人改了地势：重算流向
             Water.Step(m, Year);
             Shape?.Step(m);
+            Matter?.StepMonth(m);
             RefreshAffinity();
             Par.For(0, 5, StepElem);
         }

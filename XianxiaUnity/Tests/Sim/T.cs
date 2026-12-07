@@ -25,6 +25,8 @@ public static class T
             var m = t.GetMethod("Register", BindingFlags.Public | BindingFlags.Static);
             if (m != null && m.GetParameters().Length == 0) m.Invoke(null, null);
         }
+        string only = System.Array.Find(args, a => a.StartsWith("only="))?.Substring(5);
+        if (only != null) _cases.RemoveAll(c => !c.name.Contains(only));
         int fail = 0;
         foreach (var (name, fn) in _cases)
         {
