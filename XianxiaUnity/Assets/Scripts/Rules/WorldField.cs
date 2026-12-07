@@ -55,6 +55,7 @@ namespace Xianxia.Rules
         public Land Terrain;   // 类名 Land，避免和 UnityEngine.Terrain 重名
         public Climate Climate;
         public Water Water;
+        public Shape Shape;                        // 1b-2a 细格：开天之后的改动，不进开天存档
         public float[] Anomaly;                    // 今年的年际起伏（每年正月刷新）
         public Mulberry32 Rng;
         public long Tick;   // 1 tick = 1 个月（由 WorldSim 推进）
@@ -79,6 +80,7 @@ namespace Xianxia.Rules
                     Water.AnomalyField = Anomaly;
                     InitActive(); SetAllActive(true);
                     BuildVeins(); PlaceTowns();
+                    AttachShape();
                     LoadedFromCache = true;
                     return;
                 }
@@ -100,7 +102,10 @@ namespace Xianxia.Rules
             if (cachePath != null) { try { WorldCache.Save(this, cachePath); } catch (Exception) { } }
             BuildVeins();
             PlaceTowns();
+            AttachShape();
         }
+
+        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; }
 
         static readonly float[][] RockAff = { Land.RockAffinity(RockKind.Stone), Land.RockAffinity(RockKind.Igneous), Land.RockAffinity(RockKind.Ore) };
         // 万物五行亲近：岩层 + 地表水 + 表土 + 热（1b-3 接上生物）
@@ -127,7 +132,9 @@ namespace Xianxia.Rules
         {
             int m = Month;
             if (m == 1) { int yr = Year; Par.For(0, Anomaly.Length, i => Anomaly[i] = Climate.YearAnomaly(yr, i % GW, i / GW)); }
+            if (Shape != null && Shape.RerouteDirty) { Water.Reroute(); Shape.RerouteDirty = false; }   // 有人改了地势：重算流向
             Water.Step(m, Year);
+            Shape?.Step(m);
             RefreshAffinity();
             Par.For(0, 5, StepElem);
         }

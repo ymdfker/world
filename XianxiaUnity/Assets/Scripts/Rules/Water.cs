@@ -14,6 +14,8 @@ namespace Xianxia.Rules
         public double Sea;                          // 海（m³）
         const float Area = WorldField.CellMeters * WorldField.CellMeters;
         double[] _rowSea;                           // 并行时每行的海水增减，最后按行顺序加（结果确定）
+        public Shape Fine;                          // 1b-2a：动过的大格，水交给细格算
+        float[] _fineDelta;                         // 第 1 步里动过的大格地表水的增减，交给细格分摊
 
         // ---------- 物理参数（起调） ----------
         public const float Porosity = 0.3f, InfilMax = 0.4f, Baseflow = 0.03f, SpringBoost = 6f, EvapPerDegree = 0.004f;   // 每月：m/°C
@@ -76,6 +78,7 @@ namespace Xianxia.Rules
         {
             int W = WorldField.GW, H = WorldField.GH, n = W * H;
             Array.Clear(Flow, 0, n);
+            if (Fine != null && (_fineDelta == null || _fineDelta.Length != n)) _fineDelta = new float[n];
             // 1. 降雨（从海来）、下渗、地下水外泄、蒸发（回海）；按行并行，海的增减按行累计
             Par.For(0, H, y =>
             {
@@ -85,6 +88,7 @@ namespace Xianxia.Rules
                     if (_t.Height[i] < 0) continue;
                     float an = Anomaly(i);
                     float rain = _c.Rain(i, month, an) / 1000f * Area;
+                    if (Fine != null && Fine.Owned[i]) rain *= Fine.RainFactor(i);   // 屋顶、墙挡掉的雨
                     float s = Surf[i], g = Ground[i];
                     s += rain;
                     float inf = Math.Min(s, Math.Min(InfilMax * rain, GroundCap(i) - g));
@@ -97,20 +101,29 @@ namespace Xianxia.Rules
                     s -= evap;
                     // 海的增减 = 这格水量的减少（雨从海来、蒸发回海；按实际写回值算，float 舍入也守恒）
                     sea += ((double)Surf[i] + Ground[i]) - ((double)s + g);
+                    if (Fine != null && Fine.Owned[i]) _fineDelta[i] = s - Surf[i];
                     Surf[i] = s; Ground[i] = g;
                 }
                 _rowSea[y] = sea;
             });
             for (int y = 0; y < H; y++) Sea += _rowSea[y];
+            if (Fine != null) Fine.AfterVertical(_fineDelta);   // 雨、渗、蒸发的增减分摊到细格；井出水
             // 2. 顺流向汇：洼地留到填洼高度，多的往下游
             foreach (int i in Order)
             {
+                if (Fine != null && Fine.Owned[i]) { Sea += Fine.Route(i, Flow); continue; }   // 动过的大格：细格上求水面、与四邻成对交换
                 float keep = Math.Max(0, (Fill[i] - _t.Height[i]) * Area);
                 float pass = Surf[i] - keep;
                 if (pass <= 0) continue;
+                int d = Down[i];
+                if (d >= 0 && Fine != null && Fine.Owned[d])
+                {   // 流进动过的大格：从朝着来处的那条边进去；边上全是墙就进不去，留在原地
+                    float took = Fine.Inflow(d, i, pass);
+                    Surf[i] -= took; Flow[i] += took;
+                    continue;
+                }
                 double before = Surf[i];
                 Surf[i] = keep; Flow[i] += pass;
-                int d = Down[i];
                 if (d < 0 || _t.Height[d] < 0) Sea += before - keep;
                 else { double bd = Surf[d]; Surf[d] += pass; Sea += before - keep - (Surf[d] - bd); }
             }
