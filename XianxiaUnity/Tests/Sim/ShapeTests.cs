@@ -193,6 +193,49 @@ public static class ShapeTests
             T.True(w.Ground[well] < g0, "地下水变少");
             T.Near(total0, w.TotalVolume(), total0 * 1e-6, "全程守恒");
         });
+        T.Case("细格水斜向：四邻都高、只有斜邻低的坑，水从角上斜着流走；斜上游来的水落在角上；守恒", () =>
+        {
+            var t = L(); int W = WorldField.GW, n = W * WorldField.GH;
+            int b = Enumerable.Range(0, n).First(i => i % W > 3 && i / W > 3 && Enumerable.Range(-2, 5).All(dy => Enumerable.Range(-2, 5).All(dx => t.Height[i + dy * W + dx] > 80)));
+            float h = t.Height[b];
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) t.Height[b + dy * W + dx] = h + 2;
+            t.Height[b] = h; t.Height[b + W + 1] = h - 30;
+            var c = new Climate(11, t); c.Build(); var w = new Water(t, c); w.Build();
+            var s = new Shape(t, c, w); w.Fine = s;
+            void Month(int m) { if (s.RerouteDirty) { w.Reroute(); s.RerouteDirty = false; } w.Step((m % 12) + 1, m / 12); }
+            int bx = b % W * 10, by = b / W * 10;
+            for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) s.AddWater(bx + x, by + y, 1);
+            var p = s.Get(b);
+            double total0 = w.TotalVolume();
+            float before = p.Depth.Sum();
+            for (int m = 0; m < 12; m++) Month(m);
+            float after = p.Depth.Sum();
+            T.True(after < before * 0.3f, $"坑里的水斜着流走了：{before:F1} → {after:F1} m³（角 {p.Surface(99) - h:F2}、中 {p.Surface(55) - h:F2}）");
+            T.Near(total0, w.TotalVolume(), total0 * 1e-6, "守恒");
+            // 斜上游来水落在角上
+            var s2 = new Shape(t, c, w); w.Fine = s2; var p2 = s2.Touch(b);
+            float d0 = p2.Depth[0], d1 = p2.Depth[1];
+            s2.Inflow(b, b - W - 1, 10);
+            T.Near(d1, p2.Depth[1], 1e-6, "旁边的边格不分");
+            T.Near(10, p2.Depth[0] - d0, 1e-3, "西北斜上游来的 10 m³ 全落在西北角");
+        });
+        T.Case("细格水环堤：一个大格里一圈 2 m 土堤，堤外灌水，堤内只有自己的雨", () =>
+        {
+            var t = L(); int W = WorldField.GW, n = W * WorldField.GH;
+            int flat = Enumerable.Range(0, n).First(i => i % W > 3 && i / W > 3 && Enumerable.Range(-2, 5).All(dy => Enumerable.Range(-2, 5).All(dx => t.Height[i + dy * W + dx] > 80)));
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) t.Height[flat + dy * W + dx] = t.Height[flat];   // 一片平地
+            var c = new Climate(11, t); c.Build(); var w = new Water(t, c); w.Build();
+            var s = new Shape(t, c, w); w.Fine = s;
+            int bx = flat % W * 10, by = flat / W * 10;
+            for (int x = 2; x <= 7; x++) for (int y = 2; y <= 7; y++) if (x == 2 || x == 7 || y == 2 || y == 7) s.Pile(bx + x, by + y, Mat.Soil, 2);
+            var p = s.Get(flat);
+            for (int x = 0; x < 10; x++) for (int y = 0; y < 10; y++) if (x < 2 || x > 7 || y < 2 || y > 7) s.AddWater(bx + x, by + y, 1);
+            double total0 = w.TotalVolume(); float rain = 0;
+            for (int m = 5; m < 8; m++) { w.Step(m, 20); rain += c.Rain(flat, m, 0) / 1000f * 16; }
+            float inside = 0; for (int x = 3; x <= 6; x++) for (int y = 3; y <= 6; y++) inside += p.Depth[y * 10 + x];
+            T.True(inside < rain + 0.05f, $"环内没进水：{inside:F3}（雨 {rain:F3}）");
+            T.Near(total0, w.TotalVolume(), total0 * 1e-6, "守恒");
+        });
             T.Case("接入世界：WorldField 带着细格走；改地势后下个月自动重算流向；100 个动过的大格每月多花的时间有上限", () =>
         {
             var f = new WorldField { Seed = 4 }; f.Init();

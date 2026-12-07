@@ -79,6 +79,12 @@ namespace Xianxia.Rules
             var p = Get(big); int W = WorldField.GW;
             int dx = Math.Sign(from % W - big % W), dy = Math.Sign(from / W - big / W);
             var edge = new List<int>();
+            if (dx != 0 && dy != 0)
+            {   // 斜上游：水落在朝它的那个角
+                int ck = (dy > 0 ? N - 1 : 0) * N + (dx > 0 ? N - 1 : 0);
+                if (!Solid(p.Parts[ck])) edge.Add(ck);
+            }
+            if (edge.Count == 0)
             for (int k = 0; k < Patch.NN; k++)
             {
                 int lx = k % N, ly = k / N;
@@ -91,7 +97,7 @@ namespace Xianxia.Rules
             return vol;
         }
 
-        // 第 2 步轮到动过的大格：细格间松弛 + 与四邻交换；返回流进海的量
+        // 第 2 步轮到动过的大格：细格间松弛 + 与四邻交换（角上细格另与斜邻交换）；返回流进海的量
         public float Route(int big, float[] flow)
         {
             var p = Get(big); if (_t.Height[big] < 0) return 0;
@@ -102,11 +108,18 @@ namespace Xianxia.Rules
                 {
                     if (p.Depth[k] <= 1e-6f || Solid(p.Parts[k])) continue;
                     int fx = bx + k % N, fy = by + k / N;
-                    for (int d = 0; d < 4; d++)
+                    int lx = k % N, ly = k / N;
+                    bool corner = (lx == 0 || lx == N - 1) && (ly == 0 || ly == N - 1);
+                    for (int d = 0; d < (corner ? 8 : 4); d++)
                     {
                         if (p.Depth[k] <= 1e-6f) break;
-                        int nx = fx + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = fy + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                        int nx = fx + DX[d], ny = fy + DY[d];
                         if (!InFine(nx, ny)) continue;
+                        if (d >= 4)
+                        {   // 斜对角：只有角上细格对斜邻大格（大格的下游可以是斜的）；两侧细格都实心则是堵死的角，不过水
+                            if (nx / N == fx / N || ny / N == fy / N) continue;
+                            if (SolidAt(nx, fy) && SolidAt(fx, ny)) continue;
+                        }
                         float lv = Level(p, k);
                         var pn = Get(BigOf(nx, ny));
                         if (pn != null)
@@ -136,6 +149,8 @@ namespace Xianxia.Rules
             Resync(p);
             return (float)toSea;
         }
+
+        static readonly int[] DX = { 1, -1, 0, 0, 1, 1, -1, -1 }, DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
 
         void Move(Patch a, int ka, Patch b, int kb, float v)
         {
