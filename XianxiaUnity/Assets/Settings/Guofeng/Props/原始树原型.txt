@@ -1,0 +1,12 @@
+Assets/TerrainDemoScene_URP/Prefabs/Rocks/Rock_C_02.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Rocks/Rock_C_01.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Rocks/Rock_A_01.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Conifer/Conifer.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Pines/Pine_C/Pine_C.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Pines/Pine_D/Pine_D.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Pines/Pine_B/Pine_B.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Cypress/Cypress_Forest_Desktop.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Trees/Pines/Pine_A/Pine_A.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Foliage/Red_Bush/Red_Bush.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Rocks/Rock_B_01.prefab
+Assets/TerrainDemoScene_URP/Prefabs/Rocks/Models/Rock_B_01.fbx

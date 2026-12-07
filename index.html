@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>灵力沙盒 原型</title>
+<style>
+  body { margin: 0; background: #0d0f14; color: #cfd6e4; font-family: -apple-system, "PingFang SC", sans-serif; display: flex; flex-direction: column; align-items: center; }
+  canvas#c { background: #151925; margin-top: 12px; border: 1px solid #2a3042; max-width: 98vw; }
+  #help { font-size: 13px; margin: 8px; color: #8a93a8; max-width: 1200px; line-height: 1.7; }
+  h3 { margin: 4px 0 6px; font-size: 14px; color: #cfd6e4; font-weight: 600; }
+  #editor { width: 1200px; max-width: 98vw; background: #151925; border: 1px solid #2a3042; padding: 12px; box-sizing: border-box; margin-bottom: 24px; font-size: 13px; }
+  #editor input, #editor select, #editor textarea, #editor button { background: #0d0f14; color: #cfd6e4; border: 1px solid #2f3750; border-radius: 4px; padding: 3px 6px; font-size: 13px; font-family: inherit; }
+  #editor button { cursor: pointer; background: #222a3f; }
+  #editor button:hover { background: #2c3654; }
+  #editor input[type=number] { width: 58px; }
+  #editor input[type=checkbox] { vertical-align: middle; }
+  #editor input:disabled { opacity: 0.3; }
+  #editor .ed-top { display: flex; gap: 18px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #222838; }
+  #editor .ed-main { display: flex; gap: 14px; margin-top: 10px; }
+  #editor .ed-lib { width: 170px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
+  #editor .lib-item { text-align: left; }
+  #editor .lib-item.active { background: #3b4a75; border-color: #5a6fa8; }
+  #editor .lib-ops { display: flex; gap: 4px; margin-top: 6px; }
+  #editor .ed-detail { flex: 1; min-width: 0; }
+  #editor .row { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #editor button { white-space: nowrap; }
+  #editor .name { width: 160px; }
+  #editor .desc { flex: 1; }
+  #editor .ed-work { display: flex; gap: 12px; margin-top: 8px; align-items: flex-start; flex-wrap: wrap; }
+  #editor .table-box { flex: 1; min-width: 560px; overflow-x: auto; }
+  #editor table { border-collapse: collapse; width: 100%; }
+  #editor th, #editor td { padding: 3px 4px; text-align: left; border-bottom: 1px solid #222838; white-space: nowrap; }
+  #editor th { color: #8a93a8; font-weight: normal; }
+  #editor tr.active td { background: #1f2637; }
+  #editor button.pt { min-width: 64px; }
+  #editor tr.active button.pt { border-color: #ffd27a; color: #ffd27a; }
+  #editor .picker-box { flex-shrink: 0; }
+  #editor canvas.picker { border: 1px solid #2f3750; cursor: crosshair; display: block; }
+  #editor textarea { flex: 1; resize: vertical; }
+  #editor .hint { color: #6f7890; margin-top: 6px; }
+  #editor .est { color: #b49bff; }
+  #editor .est.over { color: #ff6b6b; }
+  #fabao { width: 1200px; max-width: 98vw; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+  #fabao .bag-head { width: 100%; color: #8a93a8; }
+  #fabao button { background: #222a3f; color: #cfd6e4; border: 1px solid #2f3750; border-radius: 4px; padding: 3px 8px; font-size: 13px; cursor: pointer; }
+  #fabao button.on { background: #3b4a75; border-color: #5a6fa8; }
+  #editor td.bad select { border-color: #ff6b6b; color: #ff6b6b; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="help">
+  A / D 走动　空格 跳跃　R 重置世界　｜　<b>数字键 1–0、Z X C：施展功法</b>（见下方功法库）　Q 切换自身灵力属性　G 切换木桩护体属性<br>
+  按住左键：灵力托住自身朝鼠标方向（滚轮调强度）　按住右键：抓住鼠标处的外物，抓点即作用点，朝鼠标方向拖（Shift+滚轮调强度）　F：给剑或右键抓着的外物附灵
+</div>
+<div id="fabao"></div>
+<h3>功法编辑器</h3>
+<div id="editor"></div>
+<script src="wuxing.js?v=2"></script>
+<script src="presets.js?v=6"></script>
+<script src="forge-core.js?v=1"></script>
+<script src="game.js?v=8"></script>
+<script src="artifacts.js?v=1"></script>
+<script src="editor.js?v=6"></script>
+</body>
+</html>

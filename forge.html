@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>炼器台 · 炼器原型</title>
+<style>
+  body { margin: 0; background: #0d0f14; color: #cfd6e4; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 13px; }
+  #topbar { padding: 10px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #222838; }
+  #topbar h2 { margin: 0 12px 0 0; font-size: 16px; }
+  button, input, select, textarea { background: #222a3f; color: #cfd6e4; border: 1px solid #2f3750; border-radius: 4px; padding: 3px 7px; font-size: 13px; font-family: inherit; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { background: #2c3654; }
+  button.on { background: #3b4a75; border-color: #5a6fa8; }
+  button.primary { background: #5a4a1e; border-color: #a5862e; color: #ffe3a1; }
+  input[type=number] { width: 54px; background: #0d0f14; }
+  #main { display: flex; gap: 12px; padding: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .panel { background: #151925; border: 1px solid #2a3042; border-radius: 4px; padding: 8px 10px; }
+  .panel h4 { margin: 0 0 6px; font-size: 13px; color: #8a93a8; font-weight: 600; }
+  #mats { width: 250px; display: flex; flex-direction: column; gap: 5px; }
+  .mat { padding: 5px 7px; background: #11151f; border: 1px solid #222838; border-radius: 4px; }
+  .mat .row1 { display: flex; justify-content: space-between; align-items: center; }
+  .mat .props { color: #8a93a8; font-size: 12px; margin-top: 2px; }
+  #middle { display: flex; flex-direction: column; gap: 10px; min-width: 440px; }
+  #diagram { border: 1px solid #2f3750; border-radius: 4px; background: #0b0d12; cursor: crosshair; display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { padding: 3px 3px; border-bottom: 1px solid #222838; text-align: left; white-space: nowrap; }
+  th { color: #8a93a8; font-weight: normal; }
+  tr.active td { background: #1f2637; }
+  #right { width: 360px; display: flex; flex-direction: column; gap: 10px; }
+  .muted { color: #6f7890; }
+  .bad { color: #ff6b6b; } .good { color: #7fd19b; }
+  .line { line-height: 1.75; }
+  .meter { height: 8px; background: #2a3042; border-radius: 3px; overflow: hidden; margin: 3px 0; }
+  .meter span { display: block; height: 8px; }
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+<div id="main">
+  <div class="panel" id="mats"><h4>材料库（加入坩埚，份数即体积）</h4></div>
+  <div id="middle">
+    <div class="panel" id="crucible"><h4>坩埚与器形</h4><div id="crucibleBody"></div></div>
+    <div class="panel"><h4>神识烙印（在器物图上点选纹路位置）</h4>
+      <canvas id="diagram" width="440" height="200"></canvas>
+      <div id="insTable"></div>
+    </div>
+  </div>
+  <div id="right">
+    <div class="panel"><h4>成器预览</h4><div id="preview"></div></div>
+    <div class="panel"><h4>法宝库（炼成的器物；可带进功法沙盒使用）</h4><div id="vault"></div></div>
+  </div>
+</div>
+<script src="forge-core.js?v=1"></script>
+<script src="forge-ui.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Unity
+XianxiaUnity/[Ll]ibrary/
+XianxiaUnity/[Tt]emp/
+XianxiaUnity/[Oo]bj/
+XianxiaUnity/[Bb]uild/
+XianxiaUnity/[Bb]uilds/
+XianxiaUnity/[Ll]ogs/
+XianxiaUnity/[Uu]ser[Ss]ettings/
+XianxiaUnity/*.csproj
+XianxiaUnity/*.sln
+# 第三方素材（体积大、许可证不允许公开再分发，需另行导入）
+XianxiaUnity/Assets/Megascans/
+XianxiaUnity/Assets/Scans/
+XianxiaUnity/Assets/Starter Assets/
+XianxiaUnity/Assets/TerrainDemoScene_URP/
+XianxiaUnity/Assets/Generated/
+XianxiaUnity/Packages/com.vrmc.*/
+downloads/
+backups/
+.DS_Store

@@ -1,0 +1,81 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ToonTerrain
+  m_Shader: {fileID: 4800000, guid: 39d64743374484ab9a6e3440896e3277, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Control:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Ctrl1:
+        m_Texture: {fileID: -3428735708862066726, guid: e293b91a77bcc40e983009e786ce2e85, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Ctrl2:
+        m_Texture: {fileID: 7775559641458900868, guid: e293b91a77bcc40e983009e786ce2e85, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Splat0:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Splat1:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Splat2:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Splat3:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AmbientK: 0.25
+    - _Detail: 0.35
+    - _DetailBias: 1.5
+    - _HeightHigh: 154.54282
+    - _HeightLow: 19.033754
+    - _Patch: 0.2
+    - _QiGlow: 0.12
+    - _QiTint: 0.55
+    - _ShadeSoft: 0.06
+    - _ShadeStep: 0.15
+    m_Colors:
+    - _Dirt: {r: 0.7, g: 0.6, b: 0.45, a: 1}
+    - _E0: {r: 0.95, g: 0.9, b: 0.7, a: 1}
+    - _E1: {r: 0.35, g: 0.9, b: 0.35, a: 1}
+    - _E2: {r: 0.3, g: 0.6, b: 1, a: 1}
+    - _E3: {r: 1, g: 0.38, b: 0.2, a: 1}
+    - _E4: {r: 0.85, g: 0.65, b: 0.3, a: 1}
+    - _GrassHigh: {r: 0.3, g: 0.56, b: 0.66, a: 1}
+    - _GrassLow: {r: 0.68, g: 0.76, b: 0.5, a: 1}
+    - _GrassMid: {r: 0.43, g: 0.66, b: 0.5, a: 1}
+    - _RockHigh: {r: 0.22, g: 0.42, b: 0.52, a: 1}
+    - _RockLow: {r: 0.62, g: 0.48, b: 0.34, a: 1}
+    - _ShadeColor: {r: 0.66, g: 0.7, b: 0.84, a: 1}
+    - _Snow: {r: 0.95, g: 0.94, b: 0.9, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

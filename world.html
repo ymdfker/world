@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>修仙世界 · 涌现模拟</title>
+<style>
+  body { margin: 0; background: #0d0f14; color: #cfd6e4; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 13px; }
+  #wrap { display: flex; gap: 12px; padding: 12px; align-items: flex-start; flex-wrap: wrap; }
+  #left { flex-shrink: 1; max-width: 1002px; min-width: 0; }
+  canvas#map { border: 1px solid #2a3042; display: block; cursor: pointer; max-width: 100%; }
+  #controls { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #controls button, #controls select, #controls input { background: #222a3f; color: #cfd6e4; border: 1px solid #2f3750; border-radius: 4px; padding: 3px 8px; font-size: 13px; font-family: inherit; }
+  #controls input[type=number] { width: 60px; background: #0d0f14; }
+  #controls button { cursor: pointer; }
+  #controls button.on { background: #3b4a75; border-color: #5a6fa8; }
+  #side { flex: 1; min-width: 300px; max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: #151925; border: 1px solid #2a3042; border-radius: 4px; padding: 8px 10px; }
+  .panel h4 { margin: 0 0 6px; font-size: 13px; color: #8a93a8; font-weight: 600; }
+  #stats div { line-height: 1.7; }
+  #log { height: 260px; overflow-y: auto; font-size: 12px; line-height: 1.6; }
+  #log .y { color: #6f7890; margin-right: 6px; }
+  #inspect { font-size: 12px; line-height: 1.7; min-height: 60px; }
+  #charts canvas { display: block; margin-top: 4px; }
+  .legend span { display: inline-block; margin-right: 10px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <canvas id="map"></canvas>
+    <div id="controls"></div>
+    <div class="panel" id="charts" style="margin-top:10px"><h4>演化曲线</h4></div>
+  </div>
+  <div id="side">
+    <div class="panel"><h4>世界概况</h4><div id="stats"></div></div>
+    <div class="panel"><h4>点选修士查看（点地图上的人）</h4><div id="inspect">—</div></div>
+    <div class="panel"><h4>大事记</h4><div id="log"></div></div>
+  </div>
+</div>
+<script src="alchemy-core.js?v=2"></script>
+<script src="forge-core.js?v=1"></script>
+<script src="duel-core.js?v=2"></script>
+<script src="w-field.js?v=4"></script>
+<script src="w-main.js?v=2"></script>
+<script src="w-agent.js?v=14"></script>
+<script src="w-social.js?v=7"></script>
+<script src="w-herb.js?v=3"></script>
+<script src="w-trade.js?v=2"></script>
+<script src="w-ore.js?v=1"></script>
+<script src="w-alchemy.js?v=2"></script>
+<script src="w-wuxing.js?v=2"></script>
+<script src="w-forge.js?v=3"></script>
+<script src="w-gongfa.js?v=3"></script>
+<script src="w-duel.js?v=6"></script>
+<script src="w-observe.js?v=5"></script>
+<script src="w-crafts-view.js?v=2"></script>
+</body>
+</html>

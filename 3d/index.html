@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>修仙世界 · 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; font-family: -apple-system, "PingFang SC", sans-serif; }
+  #view { position: fixed; inset: 0; }
+  #hud { position: fixed; left: 12px; top: 10px; color: #e6e9f0; font-size: 13px; line-height: 1.7; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #help { position: fixed; left: 12px; bottom: 10px; color: #c9ced8; font-size: 12px; line-height: 1.7; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #cfd6e4; font-size: 15px; background: #0b0d12; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud"></div>
+<div id="help">左键拖动：转视角　滚轮：远近　W A S D：走　Shift：跑　空格：跳<br>按住右键：往视线方向对所选部位注灵施力　1–8：选部位（头/胸/后背/腰/左手/右手/左脚/右脚）　Z/X：强度　T：属性<br>Q：神行（后腰向前推）　E：御风（朝视线方向飞）　I：调试无限灵力</div>
+<div id="loading">正在开辟天地……</div>
+<!-- 复用世界模拟的天地规则（灵气场、灵脉、聚落） -->
+<script src="../w-field.js?v=4"></script>
+<script src="../wuxing.js?v=2"></script>
+<script type="module" src="./main.js?v=2"></script>
+</body>
+</html>

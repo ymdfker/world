@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>丹房 · 炼丹原型</title>
+<style>
+  body { margin: 0; background: #0d0f14; color: #cfd6e4; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 13px; }
+  #top { padding: 10px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #222838; }
+  #top h2 { margin: 0 12px 0 0; font-size: 16px; }
+  button, input, select, textarea { background: #222a3f; color: #cfd6e4; border: 1px solid #2f3750; border-radius: 4px; padding: 3px 8px; font-size: 13px; font-family: inherit; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { background: #2c3654; }
+  button.on { background: #3b4a75; border-color: #5a6fa8; }
+  button.primary { background: #5a4a1e; border-color: #a5862e; color: #ffe3a1; }
+  input[type=number] { width: 60px; background: #0d0f14; }
+  #main { display: flex; gap: 12px; padding: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .panel { background: #151925; border: 1px solid #2a3042; border-radius: 4px; padding: 8px 10px; }
+  .panel h4 { margin: 0 0 6px; font-size: 13px; color: #8a93a8; font-weight: 600; }
+  #cabinet { width: 270px; display: flex; flex-direction: column; gap: 6px; }
+  .herb { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 8px; background: #11151f; border: 1px solid #222838; border-radius: 4px; }
+  .herb .nm { font-weight: 600; }
+  .herb .props { grid-column: 1 / 3; color: #8a93a8; font-size: 12px; }
+  .bars { display: flex; gap: 2px; height: 6px; grid-column: 1 / 3; }
+  .bars span { display: block; height: 6px; border-radius: 2px; }
+  #center { display: flex; flex-direction: column; gap: 8px; }
+  #furnace { display: block; border: 1px solid #2a3042; border-radius: 4px; background: #0b0d12; }
+  #ctrl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #ctrl input[type=range] { width: 220px; }
+  #side { width: 380px; display: flex; flex-direction: column; gap: 10px; }
+  #status div, #pill div { line-height: 1.7; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { padding: 3px 4px; border-bottom: 1px solid #222838; text-align: left; }
+  th { color: #8a93a8; font-weight: normal; }
+  .pos { color: #7fd19b; } .neg { color: #ff6b6b; }
+  #log { max-height: 160px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: #a9b1c4; }
+  #recipes div, #codex div { line-height: 1.8; }
+  .muted { color: #6f7890; }
+  .tag { display: inline-block; padding: 0 5px; border-radius: 3px; margin-right: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="main">
+  <div class="panel" id="cabinet"><h4>药柜（点"投药"放入炉中，随时可投）</h4></div>
+  <div id="center">
+    <canvas id="furnace" width="560" height="430"></canvas>
+    <div class="panel" id="ctrl"></div>
+    <canvas id="chart" width="560" height="120" style="border:1px solid #2a3042;border-radius:4px;background:#0b0d12"></canvas>
+  </div>
+  <div id="side">
+    <div class="panel"><h4>炉况</h4><div id="status"></div></div>
+    <div class="panel"><h4>成丹</h4><div id="pill"><span class="muted">尚未收丹</span></div></div>
+    <div class="panel"><h4>本炉操作记录（即丹方）</h4><div id="log"></div></div>
+    <div class="panel"><h4>我的丹方（可重炼、可传给别人）</h4><div id="recipes"></div></div>
+    <div class="panel"><h4>图鉴（炼出过的不同的丹）</h4><div id="codex"></div></div>
+  </div>
+</div>
+<script src="alchemy-core.js?v=2"></script>
+<script src="alchemy-ui.js?v=3"></script>
+<script src="alchemy-book.js?v=2"></script>
+</body>
+</html>
