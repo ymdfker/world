@@ -30,6 +30,7 @@ namespace Xianxia.Rules
         void Shave(Thing t, float kg)
         {
             float dry = t.Dry; if (kg <= 0 || dry <= 0) return;
+            Fade(t, 2 * kg / dry);
             var chip = t.CopyState(); chip.Block = 0; chip.Burning = false;
             for (int k = 1; k < Comps.N; k++) { float d = t.C[k] * kg / dry; t.C[k] -= d; chip.C[k] += d; }
             for (int e = 0; e < 5; e++) { float q = t.Qi[e] * kg / dry; t.Qi[e] -= q; chip.Qi[e] += q; }

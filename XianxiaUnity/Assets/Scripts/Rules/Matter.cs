@@ -32,6 +32,7 @@ namespace Xianxia.Rules
     public sealed class Thing
     {
         public int Id;
+        public List<Mark> Marks;   // 痕迹；null 表示没有。CopyState 不复制
         public readonly float[] C = new float[Comps.N];
         public readonly float[] Qi = new float[5];
         public float Temp = 15, Block, Cook;
@@ -62,7 +63,7 @@ namespace Xianxia.Rules
         public Matter(WorldField f) { _f = f; Humus = new float[WorldField.GW * WorldField.GH]; }
         Shape S => _f.Shape; Climate Cl => _f.Climate; Water W => _f.Water;
 
-        public Thing Add(Thing t) { t.Id = _next++; All.Add(t); return t; }
+        public Thing Add(Thing t) { t.Id = _next++; All.Add(t); if (t.At == Where.Ground && S != null) S.Touch(Shape.BigOf(t.Fx, t.Fy)); return t; }
         public void Remove(Thing t) => All.Remove(t);
         public Thing Make(int fx, int fy, params (Comp c, float kg)[] parts)
         {
@@ -73,8 +74,9 @@ namespace Xianxia.Rules
         public IEnumerable<Thing> At(int fx, int fy) => All.Where(t => t.At == Where.Ground && t.Fx == fx && t.Fy == fy);
 
         // 合并：b 并进 a。质量、灵气相加；温度按热容加权；成块、熟化按量加权
-        public void Merge(Thing a, Thing b)
+        public bool Merge(Thing a, Thing b)
         {
+            if ((a.Marks != null && a.Marks.Count > 0) || (b.Marks != null && b.Marks.Count > 0)) return false;   // 带痕迹的各是各
             float ma = a.Mass, mb = b.Mass, ha = a.HeatCap, hb = b.HeatCap;
             if (ha + hb > 0) a.Temp = (a.Temp * ha + b.Temp * hb) / (ha + hb);
             if (ma + mb > 0) { a.Block = (a.Block * ma + b.Block * mb) / (ma + mb); a.Cook = (a.Cook * ma + b.Cook * mb) / (ma + mb); }
@@ -82,6 +84,7 @@ namespace Xianxia.Rules
             for (int e = 0; e < 5; e++) a.Qi[e] += b.Qi[e];
             a.Burning |= b.Burning;
             Remove(b);
+            return true;
         }
 
         // 天然料：堆积密度（kg/m³）与配比、成块程度

@@ -68,7 +68,8 @@ namespace Xianxia.Rules
                             else { q += part * Comps.HeatMJ[c] * 1000; Change(t, (int)Comp.Mineral, part * 0.01f); gone += part * 0.99f; }
                         }
                         // 烧掉的质量带着按干料分到的灵气散回天地
-                        if (dry0 > 0) for (int e = 0; e < 5; e++) { float qq = t.Qi[e] * gone / dry0; t.Qi[e] -= qq; _f.Field[e][big] += qq; }
+                        if (dry0 > 0) Fade(t, 2 * gone / dry0);
+                        if (dry0 > 0) for (int e = 0; e < 5; e++) { float qq = t.Qi[e] * gone / dry0; t.Qi[e] -= qq; ReleaseQi(t.Fx, t.Fy, e, qq); }
                         Released += q;
                         Spread(t, q, cells);
                     }
@@ -173,7 +174,7 @@ namespace Xianxia.Rules
             t.Fx = bx; t.Fy = by;
             // 流到有金属的地方就汇成一块
             foreach (var o in All)
-                if (o != t && o.At == Where.Ground && o.Fx == bx && o.Fy == by && o.C[(int)Comp.Metal] > 0.8f * Math.Max(1e-6f, o.Dry)) { Merge(o, t); return; }
+                if (o != t && o.At == Where.Ground && o.Fx == bx && o.Fy == by && o.C[(int)Comp.Metal] > 0.8f * Math.Max(1e-6f, o.Dry) && Merge(o, t)) return;
         }
     }
 }

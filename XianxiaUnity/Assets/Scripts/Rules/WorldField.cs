@@ -106,7 +106,7 @@ namespace Xianxia.Rules
             AttachShape();
         }
 
-        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); }
+        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); Shape.QiField = Field; Shape.Matter = Matter; }
 
         static readonly float[][] RockAff = { Land.RockAffinity(RockKind.Stone), Land.RockAffinity(RockKind.Igneous), Land.RockAffinity(RockKind.Ore) };
         // 万物五行亲近：岩层 + 地表水 + 表土 + 热（1b-3 接上生物）
@@ -138,10 +138,11 @@ namespace Xianxia.Rules
             Shape?.Step(m);
             Matter?.StepMonth(m);
             RefreshAffinity();
+            Shape?.EnsureQi();   // 并行前补齐细格灵气（先于 QiField 建的细格）
             Par.For(0, 5, StepElem);
         }
 
-        readonly float[][] _tmp5 = new float[5][];
+        readonly float[][] _tmp5 = new float[5][], _vert5 = new float[5][], _horiz5 = new float[5][], _hb5 = new float[5][];
         // 四邻扩散（边界取自己；守恒）
         static void Diffuse(float[] a, float[] tmp, float k)
         {
@@ -173,6 +174,8 @@ namespace Xianxia.Rules
         {
             var f = Field[e]; var u = Under[e];
             int n = GW * GH; var tmp = _tmp5[e] ??= new float[n];
+            bool fine = Shape != null && Shape.Patches.Count > 0;
+            var vert = _vert5[e] ??= new float[n]; var horiz = _horiz5[e] ??= new float[n]; var hb = _hb5[e] ??= new float[n];
             // 0. 地下渗流：四周的地下灵气慢慢汇向裂隙口
             Diffuse(u, tmp, UnderDiff);
             // 1. 上下交换（区块不活跃时按粗算步长）
@@ -182,7 +185,9 @@ namespace Xianxia.Rules
                 float up = Math.Min(u[i], u[i] * UpRate(i) * dt);
                 float down = Math.Min(f[i], f[i] * DownRate(e, i) * dt);
                 u[i] += down - up; f[i] += up - down;
+                if (fine && Shape.Owned[i]) vert[i] += up - down;
             }
+            if (fine) foreach (var b in Shape.Patches.Keys) hb[b] = f[b];
             // 2. 地上扩散
             Diffuse(f, tmp, Diffusion);
             // 3. 风把一小部分推到下风格（先按扩散后的值算好，再成对记账，守恒）
@@ -196,6 +201,13 @@ namespace Xianxia.Rules
                     int i = y * GW + x; float mv = tmp[i];
                     f[i] -= 2 * mv; f[i + sx] += mv; f[i + sy] += mv;
                 }
+            // 4. 动过的大格：这个月的增减分摊到细格，再在细格上松弛
+            if (fine)
+            {
+                foreach (var b in Shape.Patches.Keys) horiz[b] = f[b] - hb[b];
+                Shape.QiAfterCoarse(e, vert, horiz);
+                Shape.QiRelaxElem(e);
+            }
         }
 
         // 开天空跑的一大步（dt 个月）：上下交换用精确解（两池互换趋向平衡），扩散按 dt 折成多次

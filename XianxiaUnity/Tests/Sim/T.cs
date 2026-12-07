@@ -31,7 +31,7 @@ public static class T
         foreach (var (name, fn) in _cases)
         {
             try { fn(); Console.WriteLine($"  ok  {name}"); }
-            catch (Exception e) { fail++; Console.WriteLine($"FAIL  {name}：{e.Message}"); }
+            catch (Exception e) { fail++; Console.WriteLine($"FAIL  {name}：{e.Message}"); if (System.Environment.GetEnvironmentVariable("XXST") != null) Console.WriteLine(e); }
         }
         Console.WriteLine(fail == 0 ? $"全部通过（{_cases.Count}）" : $"{fail} / {_cases.Count} 失败");
         return fail == 0 ? 0 : 1;

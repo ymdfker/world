@@ -23,7 +23,8 @@ namespace Xianxia.Rules
         public readonly List<(Mat m, float t)>[] Pile = new List<(Mat, float)>[NN];   // 堆上去的料，末尾是最上层
         public readonly Part[] Parts = new Part[NN];
         public readonly float[] Depth = new float[NN];              // 水深（米）
-        public readonly int[] Room = new int[NN];                   // 所在屋子编号，0 = 不在屋里
+        public readonly int[] Room = new int[NN];
+        public float[][] Q;                                         // 细格空气灵气 [五行][细格]                   // 所在屋子编号，0 = 不在屋里
         public Patch(int big) { Big = big; for (int k = 0; k < NN; k++) Pile[k] = new List<(Mat, float)>(); }
         public float PileThick(int k) { float s = 0; foreach (var p in Pile[k]) s += p.t; return s; }
         public float Surface(int k) => Nat[k] - Dug[k] + PileThick(k);
@@ -38,6 +39,8 @@ namespace Xianxia.Rules
         public readonly Dictionary<int, Patch> Patches = new Dictionary<int, Patch>();
         public bool[] Owned;                          // 大格是否有细格（水用，按下标查得快）
         public bool RerouteDirty;
+        public float[][] QiField;                     // 大格天地灵气（WorldField.Field），细格之和 = 它
+        public Matter Matter;
 
         public Shape(Land t, Climate c, Water w) { _t = t; _c = c; _w = w; Owned = new bool[WorldField.GW * WorldField.GH]; }
 
@@ -70,6 +73,7 @@ namespace Xianxia.Rules
             for (int k = 0; k < Patch.NN; k++) p.Nat[k] = NatSample(bx * N + k % N, by * N + k / N);
             // 原有的地表水均匀铺进细格
             if (_w != null && _w.Surf != null && _w.Surf[big] > 0) { float d = _w.Surf[big] / (Patch.NN * A); for (int k = 0; k < Patch.NN; k++) p.Depth[k] = d; }
+            InitQ(p);
             Patches[big] = p; Owned[big] = true;
             return p;
         }

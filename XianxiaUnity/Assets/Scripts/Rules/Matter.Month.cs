@@ -26,6 +26,7 @@ namespace Xianxia.Rules
                 bool rained = !roofed && Cl.Rain(big, month, an) > Rainy;
                 bool soaked = !t.Sealed && WaterDepth(t) > 0.05f;
                 // 吸水
+                if (rained) Fade(t, RainFade, writtenOnly: true);
                 if (rained || soaked)
                 {
                     float cap = 0; for (int k = 1; k < Comps.N; k++) cap += t.C[k] * Comps.Absorb[k] * (1 - 0.8f * t.Block);
@@ -45,6 +46,7 @@ namespace Xianxia.Rules
                     t.C[0] -= ev; W.Sea += ev / 1000;
                 }
                 // 腐坏
+                float dryBefore = t.Dry;
                 float tf = ta <= 0 ? 0.02f : (float)Math.Pow(2, (ta - 20) / 10);
                 float wf = Math.Clamp((t.Moisture - 0.1f) / 0.4f, 0, 1);
                 float sf = t.Sealed ? 0.3f : 1;
@@ -62,6 +64,7 @@ namespace Xianxia.Rules
                     for (int e = 0; e < 5; e++) { float q = t.Qi[e] * share; t.Qi[e] -= q; _f.Under[e][big] += q; }
                     Humus[big] += h; t.C[(int)Comp.Humus] = 0;
                 }
+                if (dryBefore > 0) Fade(t, 2 * Math.Max(0, dryBefore - t.Dry) / dryBefore);
                 if (t.Mass < 1e-4f) { for (int e = 0; e < 5; e++) _f.Under[e][big] += t.Qi[e]; W.Sea += t.C[0] / 1000; Remove(t); }
             }
             if (AnyHot()) RunHot(month);
