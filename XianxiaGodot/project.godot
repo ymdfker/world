@@ -1,0 +1,14 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+config/name="Xianxia World"
+run/main_scene="res://Game/Main.tscn"
+config/features=PackedStringArray("4.7", "C#")
+
+[dotnet]
+project/assembly_name="XianxiaGodot"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=800
