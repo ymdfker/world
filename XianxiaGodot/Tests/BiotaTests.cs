@@ -13,6 +13,11 @@ public static class BiotaTests
     static WorldField W { get { if (_w == null) { _w = new WorldField { Seed = 6 }; _w.Init(); } return _w; } }
     static Biota Fresh() { W.Biota = new Biota(W); return W.Biota; }
     static int N => WorldField.GW * WorldField.GH;
+    static long Live()   // 压实后真正活着的堆（GetTotalMemory 含没回收的垃圾和大对象堆碎片）
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, true, true); var g = GC.GetGCMemoryInfo(); return g.HeapSizeBytes - g.FragmentedBytes;
+    }
     static bool Flat(WorldField w, int i) => w.Terrain.Height[i] > 20 && w.Terrain.Slope[i] < 0.3f && !w.Shape.Owned[i] && w.Water.Surf[i] < 1 && w.Terrain.Soil[i] > 0.3f;
     static void Months(WorldField w, int k, Action each = null) { for (int j = 0; j < k; j++) { w.Step(); each?.Invoke(); w.Tick++; } }
     static double QiAll(WorldField w, Biota L)
@@ -198,7 +203,7 @@ public static class BiotaTests
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < 12; k++) { L.StepMonth(w.Month); w.Tick++; }
             double ms = sw.Elapsed.TotalMilliseconds / 12;
-            Console.WriteLine($"  bench 生物 {WorldField.GW}×{WorldField.GH}、12 物种：每月 {ms:F1} ms，内存 {GC.GetTotalMemory(false) / 1e6:F0} MB");
+            Console.WriteLine($"  bench 生物 {WorldField.GW}×{WorldField.GH}、12 物种：每月 {ms:F1} ms，内存 {GC.GetTotalMemory(false) / 1e6:F0} MB（压实后存活 {Live() / 1e6:F0} MB）");
             T.True(ms < (WorldField.GW >= 1000 ? 1500 : 30), $"每月 {ms:F1} ms");
             Fresh();
         });

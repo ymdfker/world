@@ -158,7 +158,10 @@ namespace Xianxia.Rules
             Par.For(0, 5, StepElem);
         }
 
-        readonly float[][] _tmp5 = new float[5][], _vert5 = new float[5][], _horiz5 = new float[5][], _hb5 = new float[5][];
+        readonly float[][] _vert5 = new float[5][], _horiz5 = new float[5][], _hb5 = new float[5][];   // 只在有细格时开
+        readonly System.Collections.Generic.List<float[]> _scratch = new System.Collections.Generic.List<float[]>();
+        // 公用草稿（每格一个 float）：内容不保留，用的一方先写后读。各步依次跑，互不重叠（灵气五行并行时各用第 e 张）
+        public float[] Scratch(int k) { lock (_scratch) { while (_scratch.Count <= k) _scratch.Add(new float[GW * GH]); return _scratch[k]; } }
         // 四邻扩散（边界取自己；守恒）
         static void Diffuse(float[] a, float[] tmp, float k)
         {
@@ -189,9 +192,10 @@ namespace Xianxia.Rules
         void StepElem(int e)
         {
             var f = Field[e]; var u = Under[e];
-            int n = GW * GH; var tmp = _tmp5[e] ??= new float[n];
+            int n = GW * GH; var tmp = Scratch(e);
             bool fine = Shape != null && Shape.Patches.Count > 0;
-            var vert = _vert5[e] ??= new float[n]; var horiz = _horiz5[e] ??= new float[n]; var hb = _hb5[e] ??= new float[n];
+            float[] vert = null, horiz = null, hb = null;
+            if (fine) { vert = _vert5[e] ??= new float[n]; horiz = _horiz5[e] ??= new float[n]; hb = _hb5[e] ??= new float[n]; }
             // 0. 地下渗流：四周的地下灵气慢慢汇向裂隙口
             Diffuse(u, tmp, UnderDiff);
             // 1. 上下交换（区块不活跃时按粗算步长）
@@ -230,7 +234,7 @@ namespace Xianxia.Rules
         void SpinElem(int e, int dt)
         {
             var f = Field[e]; var u = Under[e];
-            int n = GW * GH; var tmp = _tmp5[e] ??= new float[n];
+            int n = GW * GH; var tmp = Scratch(e);
             for (int k = 0, m = (int)Math.Ceiling(UnderDiff * dt / 0.8f); k < m; k++) Diffuse(u, tmp, UnderDiff * dt / m);
             for (int i = 0; i < n; i++)
             {

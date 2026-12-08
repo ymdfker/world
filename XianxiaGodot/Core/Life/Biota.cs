@@ -30,14 +30,14 @@ namespace Xianxia.Life
         public WorldField F => _f;
         public static readonly Species[] Sp = Species.All;
         public const int NS = Species.Grouped;
-        public readonly float[][] Mass = new float[NS][], Ed = new float[NS][], Qi = new float[NS][];   // 干重 kg；种子/果/块根干重 kg；主属性灵气
-        public readonly float[][] Cold = new float[NS][], Grow = new float[NS][], Size = new float[NS][]; // 平均性状：耐寒 °C、生长速度倍数、体量倍数
+        public readonly Layer[] Mass = new Layer[NS], Ed = new Layer[NS], Qi = new Layer[NS];   // 干重 kg；种子/果/块根干重 kg；主属性灵气（稀疏：不在的地方不占内存）
+        public readonly Layer[] Cold = new Layer[NS], Grow = new Layer[NS], Size = new Layer[NS]; // 平均性状：耐寒 °C、生长速度倍数、体量倍数
         public readonly float[] Nut, Lit, Prod;          // 土里游离养分 kg；地上枯物干重 kg；本月该格固定的能量（只读）
-        public readonly float[][] LitQi = new float[5][];
+        public readonly Layer[] LitQi = new Layer[5];
         public readonly Bodies Beasts = new Bodies();
         public double Weathered, Fixed, Respired, Added, SeaNut;
         readonly int[] _byHeight;
-        readonly float[] _sw, _go, _wg, _qm, _inM, _inQ, _inC, _inG, _inZ;   // 扩散用的缓冲（见 Biota.Spread）
+        float[] _go, _wg, _inM, _inQ, _inC, _inG, _inZ;   // 扩散用的缓冲（借 WorldField 的公用草稿，见 Biota.Spread）
 
         Climate Cl => _f.Climate; Water W => _f.Water; Shape S => _f.Shape;
 
@@ -46,17 +46,15 @@ namespace Xianxia.Life
             _f = f; int n = WorldField.GW * WorldField.GH;
             for (int s = 0; s < NS; s++)
             {
-                Mass[s] = new float[n]; Ed[s] = new float[n]; Qi[s] = new float[n]; Cold[s] = new float[n];
-                Grow[s] = new float[n]; Size[s] = new float[n]; Array.Fill(Grow[s], 1f); Array.Fill(Size[s], 1f);
+                Mass[s] = new Layer(n); Ed[s] = new Layer(n); Qi[s] = new Layer(n); Cold[s] = new Layer(n);
+                Grow[s] = new Layer(n, 1); Size[s] = new Layer(n, 1);
             }
-            for (int e = 0; e < 5; e++) LitQi[e] = new float[n];
+            for (int e = 0; e < 5; e++) LitQi[e] = new Layer(n);
             Nut = new float[n]; Lit = new float[n]; Prod = new float[n];
             for (int i = 0; i < n; i++) if (f.Terrain.Height[i] >= 0) Nut[i] = NutPerSoil * (1 + f.Terrain.Soil[i]);
             _byHeight = new int[Species.Fish]; for (int s = 0; s < _byHeight.Length; s++) _byHeight[s] = s;
             Array.Sort(_byHeight, (a, b) => Sp[b].Height.CompareTo(Sp[a].Height));
             _acc = new Acc[WorldField.GH]; for (int y = 0; y < _acc.Length; y++) _acc[y] = new Acc();
-            _sw = new float[n]; _go = new float[n]; _wg = new float[n]; _qm = new float[n];
-            _inM = new float[n]; _inQ = new float[n]; _inC = new float[n]; _inG = new float[n]; _inZ = new float[n];
         }
 
         public bool Wet(int i) => W.Surf[i] > 0.5f * Area;      // 平均水深超过半米算水里
@@ -92,10 +90,10 @@ namespace Xianxia.Life
             return t;
         }
         public double NutTotal() { double t = SeaNut + NutK * DryTotal(); foreach (var v in Nut) t += v; return t; }
-        public double QiTotal() { double t = 0; foreach (var a in Qi) foreach (var v in a) t += v; foreach (var a in LitQi) foreach (var v in a) t += v; return t; }
+        public double QiTotal() { double t = 0; foreach (var a in Qi) for (int i = 0; i < a.Length; i++) t += a[i]; foreach (var a in LitQi) for (int i = 0; i < a.Length; i++) t += a[i]; return t; }
         // 应保持不变的两个数（干物质、养分）
         public (double dry, double nut) Balance() => (DryTotal() - Added - Fixed + Respired, NutTotal() - NutK * Added - Weathered);
-        public double Sum(int s) { double t = 0; foreach (var v in Mass[s]) t += v; return t; }
+        public double Sum(int s) => Mass[s].Sum();
 
         // ---------- 每月 ----------
         sealed class Acc { public double Fixed, Resp, Weather, Sea; public void Clear() { Fixed = Resp = Weather = Sea = 0; } }
@@ -106,6 +104,7 @@ namespace Xianxia.Life
             int GW = WorldField.GW;
             Par.For(0, WorldField.GH, y => { var a = _acc[y]; a.Clear(); for (int i = y * GW, e = i + GW; i < e; i++) Cell(i, m, a); });
             foreach (var a in _acc) { Fixed += a.Fixed; Respired += a.Resp; Weathered += a.Weather; W.Sea += a.Sea; }
+            _go = _f.Scratch(0); _wg = _f.Scratch(1); _inM = _f.Scratch(2); _inQ = _f.Scratch(3); _inC = _f.Scratch(4); _inG = _f.Scratch(5); _inZ = _f.Scratch(6);
             if (m == 3) Germinate();
             MoveAnimals(Species.Fish); MoveAnimals(Species.Rabbit);
             Leach();
