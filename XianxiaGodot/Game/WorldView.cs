@@ -15,9 +15,20 @@ public partial class WorldView : Control
 
     public override void _Ready()
     {
-        WorldField.Configure(200, 120);
-        _w = new WorldField { Seed = 4 };
-        _w.Init(ProjectSettings.GlobalizePath("user://world_cache.bin"));
+        // 命令行：-- seed=N size=WxH（不给就是默认；给了就不读写缓存）
+        int seed = 4, gw = 200, gh = 120; bool custom = false;
+        foreach (var a in OS.GetCmdlineUserArgs())
+        {
+            if (a.StartsWith("seed=") && int.TryParse(a.Substring(5), out var s)) { seed = s; custom = true; }
+            else if (a.StartsWith("size="))
+            {
+                var p = a.Substring(5).Split('x');
+                if (p.Length == 2 && int.TryParse(p[0], out var w) && int.TryParse(p[1], out var h)) { gw = w; gh = h; custom = true; }
+            }
+        }
+        WorldField.Configure(gw, gh);
+        _w = new WorldField { Seed = seed };
+        if (custom) _w.Init(); else _w.Init(ProjectSettings.GlobalizePath("user://world_cache.bin"));
         _map = new TextureRect { StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, TextureFilter = TextureFilterEnum.Nearest };
         _map.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_map);

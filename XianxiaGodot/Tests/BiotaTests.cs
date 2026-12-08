@@ -134,7 +134,12 @@ public static class BiotaTests
             T.True(r.Skip(pk).Min() < 0.7 * r[pk], $"兔峰 {r[pk]:F0} 后回落到 {r.Skip(pk).Min():F0}");
             T.True(L.Sum(Species.Rabbit) > 0 && L.Sum(Species.Grass) > 0, "草兔都还在");
             var pack = new List<Body>();
-            for (int k = 0; k < 12; k++) pack.Add(Beast.Spawn(L, Species.Wolf, WorldField.GW * (k + 1) / 13f, WorldField.GH / 2f, 3, rng));
+            for (int k = 0; k < 12; k++)
+            {   // 沿中线均匀撒，各取离撒点最近的陆地格
+                float px = WorldField.GW * (k + 1) / 13f, py = WorldField.GH / 2f;
+                int c = Enumerable.Range(0, N).Where(L.Land).OrderBy(i => (i % WorldField.GW - px) * (i % WorldField.GW - px) + (i / WorldField.GW - py) * (i / WorldField.GW - py)).First();
+                pack.Add(Beast.Spawn(L, Species.Wolf, c % WorldField.GW + 0.5f, c / WorldField.GW + 0.5f, 3, rng));
+            }
             var n = new List<int>();
             Months(w, 12 * 20, () => { Wolves(L, pack, rng); n.Add(pack.Count(b => b.Alive)); });
             T.True(n.Last() > 0 && L.Sum(Species.Rabbit) > 0 && L.Sum(Species.Grass) > 0, $"三者都在（狼 {n.Last()}）");
@@ -143,7 +148,7 @@ public static class BiotaTests
         T.Case("生物·选择：同一种草放在冷暖两地，冷处平均耐寒值逐年升高", () =>
         {
             // 取一个有高处缓坡（约 1500 m、冬冷）的世界：小世界里多数种子的缓坡都不够高
-            var w = new WorldField { Seed = 35 }; w.Init(); var L = w.Biota = new Biota(w);
+            var w = new WorldField { Seed = 33 }; w.Init(); var L = w.Biota = new Biota(w);
             var ok = Enumerable.Range(0, N).Where(i => L.Land(i) && w.Terrain.Soil[i] > 0.5f && w.Terrain.Slope[i] < 0.4f).ToList();
             int cold = ok.OrderBy(i => w.Climate.Temp(i, 7)).First(), warm = ok.OrderBy(i => w.Climate.Temp(i, 7)).Last();
             L.Add(Species.Grass, cold, 30); L.Add(Species.Grass, warm, 30);

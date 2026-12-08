@@ -17,10 +17,12 @@ namespace Xianxia.Rules
         }
         public static float Rand01(int x, int y, int seed) => Hash(x, y, seed) / 4294967296f;
 
+        static readonly float[] GCos = new float[1024], GSin = new float[1024];   // 1024 个梯度方向查表（与逐次 cos/sin 等值）
+        static Noise() { for (int k = 0; k < 1024; k++) { float a = k / 1024f * 6.2831853f; GCos[k] = MathF.Cos(a); GSin[k] = MathF.Sin(a); } }
         static float Grad(int ix, int iy, int seed, float dx, float dy)
         {
-            float a = (Hash(ix, iy, seed) & 1023) / 1024f * 6.2831853f;
-            return dx * MathF.Cos(a) + dy * MathF.Sin(a);
+            uint k = Hash(ix, iy, seed) & 1023;
+            return dx * GCos[k] + dy * GSin[k];
         }
         static float Fade(float t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -42,6 +44,26 @@ namespace Xianxia.Rules
             for (int i = 0; i < octaves; i++) { s += amp * Perlin(x * f, y * f, seed + i * 1013); norm += amp; amp *= 0.5f; f *= 2; }
             return s / norm;
         }
+
+        // 「双采样八度噪声」（自写，按公开描述的思路）：每一八度有自己的振幅，第 0 个振幅对应最低频（波长 1）；
+        // 每八度在原坐标与略偏移的缩放坐标（×1.0181）各采一次相加，消掉单张 Perlin 的格点规整感。
+        // 输出约以 0 为中心、标准差约 1/3（大多落在 [-1, 1]），直接用作大陆度/侵蚀度这类「参数」。
+        public static float Octaves2(float x, float y, int seed, float[] amps, int count = int.MaxValue)
+        {
+            float s = 0, f = 1, norm = 0;
+            for (int i = 0; i < Math.Min(count, amps.Length); i++)
+            {
+                if (amps[i] != 0)
+                {
+                    float a = Perlin(x * f, y * f, seed + i * 1013);
+                    float b = Perlin(x * f * 1.0181f + 37.3f, y * f * 1.0181f - 51.9f, seed + i * 1013 + 577);
+                    s += amps[i] * (a + b) / f; norm += amps[i] / f;   // 高八度振幅随频率减半
+                }
+                f *= 2;
+            }
+            return norm > 0 ? NormGain * s / norm : 0;
+        }
+        public const float NormGain = 2.1f;    // 实测：未放大时 std 仅 ~0.18（Perlin 本身 std ~0.2，八度加权平均再压低），放大到 ~1/3
 
         // 脊状：山脊处接近 1，[0, 1]
         public static float Ridged(float x, float y, int seed, int octaves)

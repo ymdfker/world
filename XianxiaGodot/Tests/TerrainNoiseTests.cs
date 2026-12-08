@@ -46,6 +46,34 @@ public static class TerrainNoiseTests
                 prev = t.Height;
             }
         });
+        T.Case("开天：海岸由大陆度自己画出——海岸线曲折、陆地不贴着四边排成方框", () =>
+        {
+            int W = WorldField.GW, H = WorldField.GH, n = W * H;
+            foreach (int seed in new[] { 1, 2, 3, 11, 42 })
+            {
+                var t = new Land(seed); t.Build();
+                int coast = 0; double lm = 0, dm = 0;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        bool l = t.Height[y * W + x] > 0;
+                        if (x > 0 && l != t.Height[y * W + x - 1] > 0) coast++;
+                        if (y > 0 && l != t.Height[(y - 1) * W + x] > 0) coast++;
+                        lm += l ? 1 : 0; dm += Math.Min(Math.Min(x, W - 1 - x), Math.Min(y, H - 1 - y));
+                    }
+                lm /= n; dm /= n; double cov = 0, vl = 0, vd = 0;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        double l = t.Height[y * W + x] > 0 ? 1 : 0, d = Math.Min(Math.Min(x, W - 1 - x), Math.Min(y, H - 1 - y));
+                        cov += (l - lm) * (d - dm); vl += (l - lm) * (l - lm); vd += (d - dm) * (d - dm);
+                    }
+                double ratio = coast / (2.0 * (W + H)), corr = cov / Math.Sqrt(vl * vd);
+                Console.WriteLine($"  种子 {seed}：海岸线长 / 地图周长 = {ratio:F2}，陆地与离边距离相关 {corr:F2}");
+                T.True(ratio > 1.5, $"种子 {seed}：海岸线够曲折（{ratio:F2}）");          // 贴边方框陆地约 0.6–1
+                T.True(corr < 0.65, $"种子 {seed}：陆地不只是「离边远就是陆」（{corr:F2}）");   // 旧版边缘项主导时约 0.73
+            }
+        });
         T.Case("开天：平原、丘陵、高山各有占比；最高峰 > 2000 m（5 km 见方的世界）", () =>
         {
             int w0 = WorldField.GW, h0 = WorldField.GH;

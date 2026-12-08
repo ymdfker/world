@@ -82,7 +82,7 @@ public static class ShapeTests
         {
             var t = L(); var s = new Shape(t, null, null);
             int n = WorldField.GW * WorldField.GH;
-            int big = Enumerable.Range(0, n).First(i => t.Height[i] > 50 && t.Slope[i] < 0.05f);
+            int big = Enumerable.Range(0, n).Where(i => t.Height[i] > 50).OrderBy(i => t.Slope[i]).First();   // 最平的一处陆地
             int x0 = big % WorldField.GW * 10 + 1, y0 = big / WorldField.GW * 10 + 1;
             T.True(s.Place(x0, y0, PartKind.Pillar, Mat.Stone), "立一根石柱");
             // 木梁顶：从柱子往东一路铺 6 格，跨度 4，第 5、6 格撑不住
@@ -112,7 +112,7 @@ public static class ShapeTests
             var t = L(); var c = new Climate(11, t); c.Build();
             var s = new Shape(t, c, null);
             int n = WorldField.GW * WorldField.GH;
-            int big = Enumerable.Range(0, n).First(i => t.Height[i] > 50 && t.Slope[i] < 0.05f);
+            int big = Enumerable.Range(0, n).Where(i => t.Height[i] > 50).OrderBy(i => t.Slope[i]).First();   // 最平的一处陆地
             int x0 = big % WorldField.GW * 10 + 2, y0 = big / WorldField.GW * 10 + 2;
             // 5×5 的土墙圈，南墙中间一扇门；里面 3×3 铺木顶
             for (int i = 0; i < 5; i++) { s.Place(x0 + i, y0, i == 2 ? PartKind.Door : PartKind.Wall, i == 2 ? Mat.Wood : Mat.Soil); s.Place(x0 + i, y0 + 4, PartKind.Wall, Mat.Soil); }

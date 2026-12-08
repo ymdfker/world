@@ -20,18 +20,21 @@ namespace Xianxia.Rules
 
         // ---------- 多噪声开天：四张噪声图 → 分段线性折线 → 高度（参数表） ----------
         // 波长（格）：大世界取绝对值；小世界按短边比例缩，免得整张图只落在一个噪声值上
-        public const float ContWave = 1500, ContWaveFrac = 0.6f;    // 大陆度 C：低频
+        public const float ContWave = 450, ContWaveFrac = 0.4f;     // 大陆度 C：低频（小世界里一张图要横跨约三个波长，海陆才有形）
+        public const float ContWarp = 0.35f;                         // 域扭曲：海岸弯曲
+        public static readonly float[] ContAmps = { 1, 1, 1.5f, 1.5f, 1, 1, 1 };   // 大陆度各八度振幅（首项为最低频 = ContWave）
         public const float ErosWave = 600, ErosWaveFrac = 0.35f, ErosGain = 1.4f;    // 侵蚀度 E：中频
         public const float PeakWave = 260, PeakWaveFrac = 0.52f;    // 峰谷 PV：脊状
         public const float DetailWave = 40, DetailAmp = 20;         // 细节 D：高频小起伏（米）；平缓处（起伏幅度小）按比例减到两成
-        public const float ContBias = 0.12f;                        // 大陆度整体偏移：调陆地占比
-        public const float EdgeBandFrac = 0.18f, EdgeBandMin = 8;   // 外圈海带宽度（短边比例，至少几格）
-        public const float EdgeDrop = 3f;
+        public const float ContBias = 0.1f;                         // 大陆度整体偏移：调陆地占比
+        public const float EdgeBandFrac = 0.2f, EdgeBandMin = 8;   // 近边压低区宽度（短边比例，至少几格）：从这里起缓缓往海压
+        public const float EdgeDrop = 2.5f;                          // 贴边处压低量（够把任何大陆度压成海）
+        public const float EdgeWarp = 0.9f, EdgeWarpWaveFrac = 0.1f; // 离边距离被噪声扭曲（±比例、波长）：海带内沿参差，海岸形状交给大陆度自己
         public const float PeakReliefMin = 0.5f;    // 起伏最多压到一半：小世界也得有够高的山（冷、挡风）
         public const float ReliefRefCells = 500, ReliefMin = 0.5f;  // 小世界（短边 < 500 格）波长被压短：起伏按峰谷波长的压缩比、基准按 短边/500 一并压低，坡度不因世界小而变陡
         // Spline_C：大陆度 → 基准高度（米）
         public static readonly float[] ContX = { -2.5f, -0.6f, -0.3f, -0.08f, 0f, 0.08f, 0.35f, 0.7f, 1.2f };
-        public static readonly float[] ContY = { -3000, -2600, -1200, -200, -5, 8, 100, 350, 800 };
+        public static readonly float[] ContY = { -3000, -2600, -1200, -200, -5, 8, 40, 120, 300 };   // 内陆缓升：大陆度在内陆起伏大，基准高度却不该跟着陡；山靠侵蚀度×峰谷
         // 内陆度：大陆度 → 起伏生效比例（海里和海岸边没有大山）
         public static readonly float[] InlandX = { 0f, 0.06f, 0.3f };
         public static readonly float[] InlandY = { 0f, 0.25f, 1f };
@@ -62,9 +65,14 @@ namespace Xianxia.Rules
         {
             int W = WorldField.GW, H = WorldField.GH;
             float L = Wave(ContWave, ContWaveFrac);
-            float c = 1.4f * Noise.Fbm(x / L, y / L, seed + 101, Oct(L, 4)) + ContBias;
+            float u = x / L, v = y / L;   // 域扭曲：坐标先被另两张噪声推一推
+            float wu = u + ContWarp * Noise.Fbm(u + 3.1f, v + 9.2f, seed + 131, 1), wv = v + ContWarp * Noise.Fbm(u - 6.4f, v + 1.7f, seed + 137, 1);
+            float c = Noise.Octaves2(wu, wv, seed + 101, ContAmps, Oct(L, ContAmps.Length)) + ContBias;   // 最细一层不短于 MinOctaveCells：免得基准高度跟着细碎起伏、平原没了
             float d = Math.Min(Math.Min(x, W - 1 - x), Math.Min(y, H - 1 - y));
-            return c - EdgeDrop * (1 - Smooth(d / EdgeBand));
+            float Lw = Math.Max(8, EdgeWarpWaveFrac * Math.Min(W, H));
+            d *= 1 + EdgeWarp * Noise.Fbm(x / Lw + 5.3f, y / Lw - 7.7f, seed + 111, Oct(Lw, 3));   // 乘性扭曲：贴边 d=0 处仍为 0
+            float f = 1 - Smooth(d / EdgeBand);
+            return c - EdgeDrop * f * f;     // 平方：压低项只在近边处才强，中段让大陆度自己决定海陆
         }
 
         // 侵蚀前的原始地势（纯函数：只看种子、坐标与世界尺寸）。Build 之后的 Height[] 还经过河流切口，见 Carve()。
