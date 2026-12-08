@@ -16,6 +16,8 @@ namespace Xianxia.Body
         public int Realm;                 // 0 练气（一窍未开即凡人） 1 筑基 2 金丹 3 元婴：身体开发到某程度的叫法
         public bool Alive = true; public string Cause = ""; public long BornTick, DeathTick;
         public int MotherId, FatherId;
+        public int Species = -1;          // 1b-3：动物的物种（Xianxia.Life.Species 下标）；-1 = 人
+        public float NeedOverride = -1;   // 1b-3：动物每月需要的能量（kg），由 Beast.Month 按体重、冷热写；-1 = 按人算
 
         // ---------- 窍穴 ----------
         public int[] XueElem = new int[Xue];          // 亲近的属性，-1 不亲近（出生定）

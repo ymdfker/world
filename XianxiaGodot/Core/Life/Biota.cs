@@ -1,0 +1,141 @@
+// 生物与养分（阶段 1b-3）：小而多的物种按 10 m 大格记量（干重、可吃部分、主属性灵气、三个平均性状），大而少的是 Body（见 Beast）。
+//   养分：每 kg 有机干物质（生物、枯物、东西里的纤维糖脂、腐殖）都含 NutK kg 养分；土里另有游离养分 Nut。
+//   账（全部可查）：
+//     干物质：Σ生物 + Σ枯物 + 东西有机 + Matter.Humus + 大动物干重 − Added − Fixed + Respired = 常数
+//     养分：Σ Nut + NutK × 上面那些干物质 + SeaNut − NutK × Added − Weathered = 常数（风化是唯一来源）
+//     灵气：天地 + 地下 + 生物 Qi + 枯物 LitQi + 东西 + 身体 = 常数（吸放都经 WorldField.AddQi，细格同步）
+//     水：Water.TotalVolume + 东西里的水 = 常数（蒸腾：地下水 → 海；尸体的水从海里来）
+using System;
+using Xianxia.Rules;
+using Xianxia.Body;
+
+namespace Xianxia.Life
+{
+    public sealed partial class Biota
+    {
+        public const float NutK = 0.02f;                 // 每 kg 有机干物质含养分（kg）
+        public const float Area = WorldField.CellMeters * WorldField.CellMeters;
+        public const float NutPerSoil = 2f;              // 开局土里养分：每格 NutPerSoil ×（1 + 土厚 m）
+        public const float WeatherK = 0.01f;             // 风化：每格每月（岩层系数 × 气温 × 湿度 各 ≈1 时）
+        public const float LeachK = 0.0005f;             // 径流带走：本月流过的水深（m）× LeachK 的比例，至多 0.3
+        public const float PhotoK = 15f;                 // 光合：满光、适宜时每格每月固定的干物质 kg（温带草地约 0.5 kg/m²·年）
+        public const float Transp = 300f;                // 每 kg 干物质蒸腾的水 kg
+        public const float Dormant = 0.1f;               // 植物不长的月份（太冷、太干）维持耗能打折
+        public const float GrowEff = 0.5f;               // 动物多余能量长成身体的比例
+        public const float Germ = 0.3f, EdRot = 0.03f, LitRot = 0.08f;   // 春（3 月）发芽比例；种子/果每月烂掉；枯物 20 °C 湿透时每月分解
+        public const float AbsorbK = 0.05f, LeakK = 0.05f;               // 灵气：每月吸本格灵气的比例（按未满程度）；每月散回的比例
+        public const float SelK = 0.3f, MutK = 0.02f;    // 自然选择漂移；变异 ±2%（按新长出部分占比）
+
+        readonly WorldField _f;
+        public WorldField F => _f;
+        public static readonly Species[] Sp = Species.All;
+        public const int NS = Species.Grouped;
+        public readonly float[][] Mass = new float[NS][], Ed = new float[NS][], Qi = new float[NS][];   // 干重 kg；种子/果/块根干重 kg；主属性灵气
+        public readonly float[][] Cold = new float[NS][], Grow = new float[NS][], Size = new float[NS][]; // 平均性状：耐寒 °C、生长速度倍数、体量倍数
+        public readonly float[] Nut, Lit, Prod;          // 土里游离养分 kg；地上枯物干重 kg；本月该格固定的能量（只读）
+        public readonly float[][] LitQi = new float[5][];
+        public readonly Bodies Beasts = new Bodies();
+        public double Weathered, Fixed, Respired, Added, SeaNut;
+        readonly int[] _byHeight;
+        readonly float[] _sw, _go, _wg, _qm, _inM, _inQ, _inC, _inG, _inZ;   // 扩散用的缓冲（见 Biota.Spread）
+
+        Climate Cl => _f.Climate; Water W => _f.Water; Shape S => _f.Shape;
+
+        public Biota(WorldField f)
+        {
+            _f = f; int n = WorldField.GW * WorldField.GH;
+            for (int s = 0; s < NS; s++)
+            {
+                Mass[s] = new float[n]; Ed[s] = new float[n]; Qi[s] = new float[n]; Cold[s] = new float[n];
+                Grow[s] = new float[n]; Size[s] = new float[n]; Array.Fill(Grow[s], 1f); Array.Fill(Size[s], 1f);
+            }
+            for (int e = 0; e < 5; e++) LitQi[e] = new float[n];
+            Nut = new float[n]; Lit = new float[n]; Prod = new float[n];
+            for (int i = 0; i < n; i++) if (f.Terrain.Height[i] >= 0) Nut[i] = NutPerSoil * (1 + f.Terrain.Soil[i]);
+            _byHeight = new int[Species.Fish]; for (int s = 0; s < _byHeight.Length; s++) _byHeight[s] = s;
+            Array.Sort(_byHeight, (a, b) => Sp[b].Height.CompareTo(Sp[a].Height));
+            _acc = new Acc[WorldField.GH]; for (int y = 0; y < _acc.Length; y++) _acc[y] = new Acc();
+            _sw = new float[n]; _go = new float[n]; _wg = new float[n]; _qm = new float[n];
+            _inM = new float[n]; _inQ = new float[n]; _inC = new float[n]; _inG = new float[n]; _inZ = new float[n];
+        }
+
+        public bool Wet(int i) => W.Surf[i] > 0.5f * Area;      // 平均水深超过半米算水里
+        public bool Land(int i) => _f.Terrain.Height[i] >= 0 && !Wet(i);
+
+        // 外面放进来的（开局、测试）：记 Added
+        public void Add(int s, int i, float dry) { if (dry <= 0) return; Mass[s][i] += dry; Added += dry; }
+        public void AddSeed(int s, int i, float dry) { if (dry <= 0) return; Ed[s][i] += dry; Added += dry; }
+
+        // 开局铺物种：按地方冷暖、干湿放（不自动调用；游戏开天后调一次）
+        public void Populate()
+        {
+            int n = WorldField.GW * WorldField.GH;
+            for (int i = 0; i < n; i++)
+            {
+                if (_f.Terrain.Height[i] < 0) continue;
+                if (Wet(i)) { Add(Species.Fish, i, 5); continue; }
+                Add(Species.Grass, i, 30); AddSeed(Species.Grain, i, 1); Add(Species.Tuber, i, 2); Add(Species.Shrub, i, 10); Add(Species.Rabbit, i, 0.5f);
+                Add(Cl.Temp(i, 7) < 20 ? Species.Pine : Species.Broad, i, 300);
+                if (i % 13 == 0) Add(Species.Fruit, i, 100);
+            }
+        }
+
+        // ---------- 账 ----------
+        public double DryTotal()
+        {
+            double t = 0;
+            for (int s = 0; s < NS; s++) { var m = Mass[s]; var e = Ed[s]; for (int i = 0; i < m.Length; i++) t += (double)m[i] + e[i]; }
+            foreach (var v in Lit) t += v;
+            var mt = _f.Matter;
+            if (mt != null) { foreach (var th in mt.All) t += (double)th.C[1] + th.C[2] + th.C[3] + th.C[(int)Comp.Humus]; foreach (var v in mt.Humus) t += v; }
+            foreach (var b in Beasts.All) if (b.Alive && b.Species >= 0) t += b.Mass * Sp[b.Species].DryFrac;
+            return t;
+        }
+        public double NutTotal() { double t = SeaNut + NutK * DryTotal(); foreach (var v in Nut) t += v; return t; }
+        public double QiTotal() { double t = 0; foreach (var a in Qi) foreach (var v in a) t += v; foreach (var a in LitQi) foreach (var v in a) t += v; return t; }
+        // 应保持不变的两个数（干物质、养分）
+        public (double dry, double nut) Balance() => (DryTotal() - Added - Fixed + Respired, NutTotal() - NutK * Added - Weathered);
+        public double Sum(int s) { double t = 0; foreach (var v in Mass[s]) t += v; return t; }
+
+        // ---------- 每月 ----------
+        sealed class Acc { public double Fixed, Resp, Weather, Sea; public void Clear() { Fixed = Resp = Weather = Sea = 0; } }
+        readonly Acc[] _acc;
+
+        public void StepMonth(int m)
+        {
+            int GW = WorldField.GW;
+            Par.For(0, WorldField.GH, y => { var a = _acc[y]; a.Clear(); for (int i = y * GW, e = i + GW; i < e; i++) Cell(i, m, a); });
+            foreach (var a in _acc) { Fixed += a.Fixed; Respired += a.Resp; Weathered += a.Weather; W.Sea += a.Sea; }
+            if (m == 3) Germinate();
+            MoveAnimals(Species.Fish); MoveAnimals(Species.Rabbit);
+            Leach();
+        }
+
+        // ---------- 共用的物理小函数 ----------
+        public static float TempFit(Species sp, float T, float cold)
+        {
+            if (T <= 0 && sp.Plant) return 0;          // 冻土不长
+            float d = (T - (sp.TOpt - cold)) / sp.TWidth; return Math.Max(0, 1 - d * d);
+        }
+        public static float ColdF(Species sp, float T, float cold) => 1 + Math.Max(0, Math.Abs(T - (sp.TOpt - cold)) - 0.5f * sp.TWidth) / sp.TWidth;
+        public static float SeasonLight(int m) => 0.6f - 0.4f * MathF.Cos(2 * MathF.PI * (m - 1) / 12f);
+        static float RockWeather(RockKind r) => r == RockKind.Igneous ? 1.5f : r == RockKind.Ore ? 0.8f : 1f;
+        static float Noise(int i, long t, int k)
+        {
+            unchecked
+            {
+                uint h = (uint)i * 0x9E3779B1u ^ (uint)t * 0x85EBCA77u ^ (uint)k * 0xC2B2AE3Du;
+                h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+                return h / 2147483648f - 1;
+            }
+        }
+        // 屋顶、墙柱挡掉的光：细格里有顶或实心构件的比例
+        float Roofed(int i)
+        {
+            if (S == null || !S.Owned[i]) return 0;
+            var p = S.Get(i); if (p == null) return 0;
+            int c = 0; for (int k = 0; k < Patch.NN; k++) if (p.Parts[k].Kind == PartKind.Roof || Shape.Solid(p.Parts[k])) c++;
+            return c / (float)Patch.NN;
+        }
+    }
+}

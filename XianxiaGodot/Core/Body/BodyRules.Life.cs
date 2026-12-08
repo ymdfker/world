@@ -19,7 +19,7 @@ namespace Xianxia.Body
         // 辟谷不是境界给的：肉身灵气浓、丹田有积蓄，身体就靠灵气自养，越开发越不需要五谷。
         // 自养份额 = ρ/ρ₁ + 丹田/DanBase；淬到 ρ₁（筑基身体的常态）或丹田凝满即完全不用吃。玩家可用 Bigu 直接关掉饥饿
         public static float SelfSustain(Body b) => Math.Min(1f, b.Rho / Rho1 + b.Dantian / DanBase);
-        public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
+        public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.NeedOverride >= 0 ? b.NeedOverride : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
         public static float Weak(Body b) => b.Deficit > 0 ? 0.5f : 1;   // 亏空期间衰弱
 
         // 自己吃（两岁以下自己吃不了）。kg：吃下多少（整样东西按比例）。返回吃下的 kg
