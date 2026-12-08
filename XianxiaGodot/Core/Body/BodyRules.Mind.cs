@@ -43,10 +43,9 @@ namespace Xianxia.Body
         }
 
         // ---------- 心魔誓 ----------
-        static int _oathId = 1;
-        public static Oath Swear(Body a, long tick, params Clause[] clauses)
+        public static Oath Swear(Bodies all, Body a, long tick, params Clause[] clauses)
         {
-            var o = new Oath { Id = _oathId++, At = tick };
+            var o = new Oath { Id = all != null ? all.NextOath++ : 0, At = tick };
             o.Clauses.AddRange(clauses);
             a.Oaths.Add(o);
             return o;

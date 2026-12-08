@@ -23,7 +23,7 @@ namespace Xianxia.Body
         public float[] XueCap = new float[Xue];       // 现在容量（已开的才有；拓宽变大，不遗传）
         public float[] XueFill = new float[Xue];      // 未开亲近窍穴里已灌进的灵气
         public ulong XueOpen;                         // 已开位图
-        public long[] XueHurtUntil = new long[Xue];   // 经脉受损到哪个月（伤要养好）
+        public float[] XueHurt = new float[Xue];      // 经脉伤势（0 = 完好；每月自愈一点，见 BodyRules.Heal）
         public bool IsOpen(int i) => Meridians.Has(XueOpen, i);
         public int Opened => Meridians.Count(XueOpen);
 
@@ -38,7 +38,7 @@ namespace Xianxia.Body
         public float LastGain;                        // 上次被动吸纳所得（只读给表现层）
 
         // ---------- 饥饱、生育 ----------
-        public bool Bigu;                             // 辟谷（筑基以后自然辟谷；玩家可默认打开）
+        public bool Bigu;                             // 玩家强制辟谷；否则饭量按身体自养份额算（见 BodyRules.Need）
         public float Eaten, Reserve, Deficit;         // 本月吃进的可消化物 kg；体内储备；累计亏空
         public long PregnantAt = -1; public int PregFather;
         public int[] FetusElem = new int[Xue]; public float[] FetusCap0 = new float[Xue];
@@ -76,6 +76,7 @@ namespace Xianxia.Body
         public readonly List<Body> All = new List<Body>();
         readonly Dictionary<int, Body> _byId = new Dictionary<int, Body>();
         int _next = 1;
+        public int NextOath = 1;                      // 誓的编号（每个世界各自计数）
         public Body Add(Body b) { b.Id = _next++; All.Add(b); _byId[b.Id] = b; return b; }
         public Body Get(int id) => _byId.TryGetValue(id, out var b) ? b : null;
         public double Qi() { double t = 0; foreach (var b in All) t += b.AllQi; return t; }

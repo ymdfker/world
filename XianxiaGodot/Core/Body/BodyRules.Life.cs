@@ -16,7 +16,10 @@ namespace Xianxia.Body
 
         static float Dist(Body a, Body b) { float dx = a.X - b.X, dy = a.Y - b.Y; return (float)Math.Sqrt(dx * dx + dy * dy); }
 
-        public static float Need(Body b) => b.Bigu || b.Realm >= 1 ? 0 : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult;
+        // 辟谷不是境界给的：肉身灵气浓、丹田有积蓄，身体就靠灵气自养，越开发越不需要五谷。
+        // 自养份额 = ρ/ρ₁ + 丹田/DanBase；淬到 ρ₁（筑基身体的常态）或丹田凝满即完全不用吃。玩家可用 Bigu 直接关掉饥饿
+        public static float SelfSustain(Body b) => Math.Min(1f, b.Rho / Rho1 + b.Dantian / DanBase);
+        public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
         public static float Weak(Body b) => b.Deficit > 0 ? 0.5f : 1;   // 亏空期间衰弱
 
         // 自己吃（两岁以下自己吃不了）。kg：吃下多少（整样东西按比例）。返回吃下的 kg
@@ -93,11 +96,12 @@ namespace Xianxia.Body
             return c;
         }
 
-        // 一个月的身体变化（不含任何选择）：被动吸纳、衰老寿终、代谢、怀胎、到期誓约。focus 见 Absorb
+        // 一个月的身体变化（不含任何选择）：被动吸纳、经脉养伤、衰老寿终、代谢、怀胎、到期誓约。focus 见 Absorb
         public static Body Month(Body b, WorldField f, Bodies all, Func<double> rng, float focus = 1)
         {
             if (!b.Alive) return null;
             Absorb(b, f, 1, focus, rng);
+            Heal(b);
             b.Age += 1f / 12;
             if (b.Age >= b.Life) { Die(b, f, "old"); return null; }
             Metabolize(b, f);

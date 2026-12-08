@@ -88,7 +88,7 @@ public static class BodyTests
             BodyRules.Push(a, w, 11, 3);
             double t0 = BTH.Total(w, bs); float q0 = a.Qi, f0 = a.XueFill[11];
             var r = BodyRules.Push(a, w, 11, 3, 0.99f);
-            T.True(r.Hurt && BodyRules.Hurt(a, 11, w.Tick), "受损");
+            T.True(r.Hurt && BodyRules.Hurt(a, 11), "受损");
             T.Near(q0 * 0.7, a.Qi, 1e-3, "散三成"); T.Near(f0 * 0.5, a.XueFill[11], 1e-3, "灌进的散一半");
             T.Near(t0, BTH.Total(w, bs), 1e-2, "守恒");
         });
@@ -106,8 +106,44 @@ public static class BodyTests
             T.Eq(0f, BodyRules.Widen(a, w, 11, 5), "没开的撑不了");
             var b = BTH.Cultivator(bs, 30, 30, 1, 10, 10, 11); float qb = b.Qi; t0 = BTH.Total(w, bs);
             T.Eq(0f, BodyRules.Widen(b, w, 10, 5, 0.99f), "过红线");
-            T.True(BodyRules.Hurt(b, 10, w.Tick), "受损"); T.Near(qb * 0.7, b.Qi, 1e-3, "散三成");
+            T.True(BodyRules.Hurt(b, 10), "受损"); T.Near(qb * 0.7, b.Qi, 1e-3, "散三成");
             T.Near(t0, BTH.Total(w, bs), 1e-2, "守恒");
+        });
+        T.Case("身体·吸力只看身体量：随 ρ/丹田/金丹连续上升，境界名不影响；标定旧倍数", () =>
+        {
+            var w = BTH.W; var bs = new Bodies();
+            var a = BTH.Cultivator(bs, 30, 30); float prev = BodyRules.Pull(a);
+            T.Near(1, prev, 1e-5, "练气 ρ=0");
+            for (int k = 1; k <= 20; k++) { a.Tempered = k * 0.3f * a.Mass; float p = BodyRules.Pull(a); T.True(p > prev && p - prev < 0.2f, "ρ 连续上升"); prev = p; }
+            var b = BTH.Cultivator(bs, 30, 30); b.Tempered = BodyRules.Rho1 * b.Mass;
+            T.Near(1.6, BodyRules.Pull(b), 1e-4, "筑基身");
+            b.Dantian = BodyRules.DanBase * 0.5f; float p1 = BodyRules.Pull(b);
+            b.Dantian = BodyRules.DanBase; T.True(BodyRules.Pull(b) > p1, "丹田越满越强"); T.Near(2.5, BodyRules.Pull(b), 1e-4, "结丹身");
+            b.Tempered = BodyRules.Rho2 * b.Mass; b.Core = BodyRules.YingBase; T.Near(4, BodyRules.Pull(b), 1e-4, "元婴身");
+            var c = BTH.Cultivator(bs, 30, 30); var d = BTH.Cultivator(bs, 30, 30);
+            c.Tempered = d.Tempered = 3 * c.Mass; c.Dantian = d.Dantian = 500; c.Realm = 0; d.Realm = 3;
+            c.QiE[1] = d.QiE[1] = 0;
+            T.Eq(BodyRules.Pull(c), BodyRules.Pull(d), "同身体量不同境界名 → 同吸力");
+            var w1 = new WorldField { Seed = 5 }; w1.Init(); var w2 = new WorldField { Seed = 5 }; w2.Init();
+            T.Near(BodyRules.Absorb(c, w1), BodyRules.Absorb(d, w2), 1e-6, "同吸纳量");
+        });
+        T.Case("身体·经脉伤：伤势正比过红线多少，逐月自愈，养伤时间正比伤势；带伤冲损耗更大", () =>
+        {
+            var w = BTH.W; var bs = new Bodies(); var rng = BTH.Rng();
+            var a = BTH.Cultivator(bs, 30, 30, 1, 10, 10); var b = BTH.Cultivator(bs, 30, 30, 1, 10, 10);
+            float rl = BodyRules.Redline(a);
+            BodyRules.Push(a, w, 11, 1, rl + 0.03f); BodyRules.Push(b, w, 11, 1, rl + 0.17f);
+            T.Near(BodyRules.HurtK * 0.03f, a.XueHurt[11], 1e-4, "轻伤"); T.Near(BodyRules.HurtK * 0.17f, b.XueHurt[11], 1e-4, "重伤");
+            int ma = 0, mb = 0;
+            while (BodyRules.Hurt(a, 11)) { BodyRules.Heal(a); ma++; }
+            while (BodyRules.Hurt(b, 11)) { float s0 = b.XueHurt[11]; BodyRules.Heal(b); T.True(b.XueHurt[11] < s0, "逐月变轻"); mb++; }
+            T.Eq(1, ma, "轻伤一月好"); T.Eq(4, mb, "重伤四月好");
+            var c = BTH.Cultivator(bs, 30, 30, 1, 10, 10); var d = BTH.Cultivator(bs, 30, 30, 1, 10, 10);
+            d.XueHurt[11] = 0.5f;
+            T.True(BodyRules.RedlineAt(d, 11) < BodyRules.RedlineAt(c, 11), "带伤红线更低");
+            float ac = BodyRules.Push(c, w, 11, 2).Arrived, ad = BodyRules.Push(d, w, 11, 2).Arrived;
+            T.Near(ac / 1.5, ad, 1e-4, "伤势 0.5 → 到达 ÷1.5");
+            d.XueHurt[11] = 1; BodyRules.Month(d, w, bs, rng); T.Near(0.5, d.XueHurt[11], 1e-5, "每月身体步里养伤");
         });
         T.Case("身体·淬体 1/(1+ρ)、凝丹九成；守恒", () =>
         {

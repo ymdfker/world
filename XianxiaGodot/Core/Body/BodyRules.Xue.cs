@@ -7,13 +7,21 @@ namespace Xianxia.Body
     public static partial class BodyRules
     {
         public const float WidenK = 0.5f;
-        public const int HurtMonths = 6;   // 经脉受损养好要多久（伤，不是冷却）
+        // 经脉伤势：过红线多少，伤多重（HurtK × 超出量）；每月自愈 HealK，所以养多久正比于伤多重，没有固定计时。
+        // 带伤仍可冲穴/拓宽（经脉还在，只是破了）——物理上合理：破损的经脉漏得更多、更撑不住，
+        // 所以伤势 S 让路途保留比例、拓宽效率都除以 (1+S)，红线也降到 Redline/(1+S)，硬冲只会越伤越重。
+        public const float HurtK = 10, HealK = 0.5f;
         // 用力的红线：神识越强越稳（pressure 0–1 由调用方给；不传则在安全区）
         public static float Redline(Body b) => 0.7f + 0.25f * Math.Min(1f, b.Shenshi / 220f);
         public const float SafePressure = 0.45f;
 
-        public static bool Hurt(Body b, int i, long tick) => i >= 0 && i < Body.Xue && b.XueHurtUntil[i] > tick;
-        public static bool CanTarget(Body b, int i, long tick) => Meridians.Openable(b.XueElem, b.XueOpen, i) && !Hurt(b, i, tick);
+        public static bool Hurt(Body b, int i) => i >= 0 && i < Body.Xue && b.XueHurt[i] > 0;
+        static float Frail(Body b, int i) => 1 + b.XueHurt[i];
+        public static float RedlineAt(Body b, int i) => Redline(b) / Frail(b, i);
+        public static bool CanTarget(Body b, int i, long tick) => Meridians.Openable(b.XueElem, b.XueOpen, i);
+        static void Injure(Body b, int i, float pressure) => b.XueHurt[i] += HurtK * (pressure - RedlineAt(b, i));
+        // 每月养伤
+        public static void Heal(Body b) { for (int i = 0; i < Body.Xue; i++) if (b.XueHurt[i] > 0) b.XueHurt[i] = Math.Max(0, b.XueHurt[i] - HealK); }
 
         // 开穴：容量 = 天生容量；灌进的灵气成为该属性存量；第一个窍开了寿元按练气
         public static void OpenXue(Body b, int i, Func<double> rng = null)
@@ -48,23 +56,23 @@ namespace Xianxia.Body
         {
             if (!CanTarget(b, t, tick)) return 0;
             var r = Meridians.BestRoute(b.XueElem, b.XueOpen, t);
-            return r.Keep > 0 ? Math.Max(0, b.XueCap0[t] - b.XueFill[t]) / r.Keep : 0;
+            return r.Keep > 0 ? Math.Max(0, b.XueCap0[t] - b.XueFill[t]) * Frail(b, t) / r.Keep : 0;
         }
 
         public struct PushResult { public float Drawn, Arrived; public bool Opened, Hurt; }
 
         // 冲穴：从起点窍穴那一属性存量推出至多 amount，沿最省路线灌进 t；损耗散回脚下；灌满就开。
-        // pressure 过红线：经脉受损——存量散三成、t 里灌进的散一半，t 要养 HurtMonths 个月
+        // pressure 过红线：经脉受损——存量散三成、t 里灌进的散一半，t 记伤势（见 Injure）；带伤冲，损耗更大、红线更低
         public static PushResult Push(Body b, WorldField w, int t, float amount, float pressure = SafePressure, Func<double> rng = null)
         {
             var res = new PushResult(); long tick = w.Tick;
             if (!CanTarget(b, t, tick) || amount <= 0) return res;
-            if (pressure > Redline(b))
+            if (pressure > RedlineAt(b, t))
             {
                 Lose(b, w, 0.3f);
                 float spill = b.XueFill[t] * 0.5f; b.XueFill[t] -= spill;
                 w.AddQi(b.XueElem[t], b.Cell, spill);
-                b.XueHurtUntil[t] = tick + HurtMonths;
+                Injure(b, t, pressure);
                 res.Hurt = true; return res;
             }
             var rt = Meridians.BestRoute(b.XueElem, b.XueOpen, t);
@@ -75,11 +83,12 @@ namespace Xianxia.Body
             }
             if (rt.Src < 0 || rt.Keep <= 0) return res;
             int se = b.XueElem[rt.Src];
-            float need = Math.Max(0, b.XueCap0[t] - b.XueFill[t]) / rt.Keep;
+            float keep = rt.Keep / Frail(b, t);
+            float need = Math.Max(0, b.XueCap0[t] - b.XueFill[t]) / keep;
             float drawn = Math.Min(Math.Min(amount, need), b.QiE[se]);
             if (drawn <= 0) return res;
             b.QiE[se] -= drawn;
-            float arrive = drawn * rt.Keep;
+            float arrive = drawn * keep;
             b.XueFill[t] += arrive;
             w.AddQi(se, b.Cell, drawn - arrive);
             res.Drawn = drawn; res.Arrived = arrive;
@@ -93,13 +102,12 @@ namespace Xianxia.Body
         // 拓宽：取该属性存量 q 压进已开窍穴 i，容量 + q×w（这份留在撑出的空间里），其余散回。过红线伤经脉。返回容量增量
         public static float Widen(Body b, WorldField w, int i, float q, float pressure = SafePressure)
         {
-            long tick = w.Tick;
-            if (i < 0 || i >= Body.Xue || !b.IsOpen(i) || Hurt(b, i, tick) || q <= 0) return 0;
+            if (i < 0 || i >= Body.Xue || !b.IsOpen(i) || q <= 0) return 0;
             int e = b.XueElem[i];
-            if (pressure > Redline(b)) { Lose(b, w, 0.3f); b.XueHurtUntil[i] = tick + HurtMonths; return 0; }
+            if (pressure > RedlineAt(b, i)) { Lose(b, w, 0.3f); Injure(b, i, pressure); return 0; }
             q = Math.Min(q, b.QiE[e]);
             if (q <= 0) return 0;
-            float dc = q * WidenW(b, i);
+            float dc = q * WidenW(b, i) / Frail(b, i);
             b.QiE[e] -= q; b.XueCap[i] += dc; b.QiE[e] += dc;
             w.AddQi(e, b.Cell, q - dc);
             Recalc(b);

@@ -21,9 +21,9 @@ public static class LifeTests
         {
             var w = BTH.W; var bs = new Bodies(); var rng = BTH.Rng();
             var a = BTH.Person(bs, 30, 30, 30, BTH.None(), 0);
-            var b = BTH.Cultivator(bs, 31, 30); b.Realm = 1;
+            var b = BTH.Cultivator(bs, 31, 30); b.Tempered = BodyRules.Rho1 * b.Mass;
             for (int m = 0; m < 12; m++) { var g = BTH.Grain(bs, a, 20); T.Near(20, BodyRules.Eat(a, g, 20, w), 1e-4, "吃下"); BodyRules.Month(a, w, bs, rng); BodyRules.Month(b, w, bs, rng); }
-            T.True(a.Alive && a.Deficit == 0, "一年不饿"); T.True(b.Alive, "筑基不吃也没事");
+            T.True(a.Alive && a.Deficit == 0, "一年不饿"); T.True(b.Alive, "淬到 ρ₁ 不吃也没事");
             var baby = BTH.Person(bs, 30, 30, 0.5f, BTH.None(), 0);
             var g2 = BTH.Grain(bs, baby, 50);
             T.Near(0, BodyRules.Eat(baby, g2, 5, w), 1e-9, "婴孩自己吃不了");
@@ -33,6 +33,19 @@ public static class LifeTests
             g2.Holder = a.Id;
             for (int m = 0; m < 6; m++) { T.Near(7, BodyRules.Feed(a, baby, g2, 7, w), 1e-4, "喂"); BodyRules.Month(baby, w, bs, rng); }
             T.True(baby.Alive, "喂着就活");
+        });
+        T.Case("生理·饭量随身体开发下降：ρ、丹田越高越少，到筑基身体为 0；Bigu 强制为 0", () =>
+        {
+            var bs = new Bodies();
+            var a = BTH.Cultivator(bs, 30, 30); a.Age = 30; float prev = BodyRules.Need(a);
+            T.Near(BodyRules.NeedAdult, prev, 1e-4, "未开发照常吃");
+            for (int k = 1; k <= 10; k++) { a.Tempered = BodyRules.Rho1 * a.Mass * k / 10f; float n = BodyRules.Need(a); T.True(n < prev, "ρ 越高吃越少"); prev = n; }
+            T.Near(0, prev, 1e-4, "ρ₁ 不用吃");
+            var b = BTH.Cultivator(bs, 30, 30); b.Age = 30; b.Dantian = BodyRules.DanBase * 0.5f;
+            T.Near(BodyRules.NeedAdult * 0.5, BodyRules.Need(b), 1e-3, "丹田半满吃一半");
+            b.Dantian = BodyRules.DanBase; T.Near(0, BodyRules.Need(b), 1e-5, "丹田满不用吃");
+            var c = BTH.Cultivator(bs, 30, 30); c.Age = 30; c.Realm = 2; T.Near(BodyRules.NeedAdult, BodyRules.Need(c), 1e-4, "只改境界名不辟谷");
+            c.Bigu = true; T.Eq(0f, BodyRules.Need(c), "玩家强制辟谷");
         });
         T.Case("生理·吃灵谷：凡人只得饱腹，灵气散回；修士吸进自己属性的；守恒", () =>
         {
@@ -70,8 +83,8 @@ public static class LifeTests
         T.Case("生理·怀胎十月生在母亲身边，窍穴来自父母；有奶、哺乳期不受孕、不喂回奶", () =>
         {
             var w = BTH.W; var bs = new Bodies(); var rng = BTH.Rng(11); long t0 = w.Tick;
-            var wo = BTH.Cultivator(bs, 30, 30); wo.Female = true; wo.Realm = 1;
-            var m = BTH.Cultivator(bs, 30, 30); m.Female = false; m.Realm = 1;
+            var wo = BTH.Cultivator(bs, 30, 30); wo.Female = true; wo.Tempered = BodyRules.Rho1 * wo.Mass;
+            var m = BTH.Cultivator(bs, 30, 30); m.Female = false; m.Tempered = BodyRules.Rho1 * m.Mass;
             int guard = 0; while (!BodyRules.Conceive(wo, m, w.Tick, rng) && guard++ < 500) { }
             T.True(wo.PregnantAt >= 0, "怀上");
             Body baby = null;
@@ -95,14 +108,14 @@ public static class LifeTests
         {
             var bs = new Bodies();
             var a = BTH.Cultivator(bs, 30, 30); var b = BTH.Cultivator(bs, 31, 30); var c = BTH.Cultivator(bs, 32, 30);
-            var o = BodyRules.Swear(a, 0, new Clause { Kind = ClauseKind.NoAttack, Who = b.Id });
+            var o = BodyRules.Swear(bs, a, 0, new Clause { Kind = ClauseKind.NoAttack, Who = b.Id });
             BodyRules.CheckOath(a, new Deed { Kind = DeedKind.Attack, Target = c.Id }); T.Eq(0, a.Xinmo, "攻击别人");
             BodyRules.CheckOath(a, new Deed { Kind = DeedKind.Attack, Target = b.Id }); T.True(a.Xinmo == 1 && o.Broken, "违誓");
             BodyRules.CheckOath(a, new Deed { Kind = DeedKind.Attack, Target = b.Id }); T.Eq(1, a.Xinmo, "作废不再罚");
-            var g = BodyRules.Swear(a, 0, new Clause { Kind = ClauseKind.Give, Who = b.Id, Due = 3, Thing = "grain" });
+            var g = BodyRules.Swear(bs, a, 0, new Clause { Kind = ClauseKind.Give, Who = b.Id, Due = 3, Thing = "grain" });
             BodyRules.CheckOath(a, new Deed { Kind = DeedKind.Give, Target = b.Id, Thing = "fruit" }); T.True(!g.Clauses[0].Done, "给错");
             BodyRules.CheckOath(a, new Deed { Kind = DeedKind.Give, Target = b.Id, Thing = "grain" }); T.True(g.Clauses[0].Done, "给对");
-            BodyRules.Swear(a, 0, new Clause { Kind = ClauseKind.Give, Who = c.Id, Due = 3 });
+            BodyRules.Swear(bs, a, 0, new Clause { Kind = ClauseKind.Give, Who = c.Id, Due = 3 });
             BodyRules.CheckOathsDue(a, 3); T.Eq(1, a.Xinmo, "未到期");
             BodyRules.CheckOathsDue(a, 4); T.Eq(2, a.Xinmo, "到期没给");
         });

@@ -9,7 +9,6 @@ namespace Xianxia.Body
     {
         public static readonly string[] RealmNames = { "练气", "筑基", "金丹", "元婴" };
         public static readonly float[] RealmLife = { 100, 180, 400, 900 };
-        public static readonly float[] RealmAbsorb = { 1, 1.6f, 2.5f, 4 };
         public const float AbsorbK = 0.22f;          // 被动吸纳：每月吸 = 浓度 × AbsorbK × 效率 × 专注倍数
         public const float InductK = 0.05f;          // 引气入体：每月灌进未开亲近窍穴 = 浓度 × InductK
         public const float MortalLifeMin = 55, MortalLifeMax = 85;
@@ -17,6 +16,14 @@ namespace Xianxia.Body
         public const float Z = 100;                  // 筑基所需已开容量合计
         public const float DanBase = 1600, YingBase = 9000;
         public const float Rho1 = 2, Rho2 = 6;
+
+        // 吸力：身体把天地灵气拉进来的本事，只由身体量决定（境界只是名字）。
+        // 物理：肉身灵气越浓，与外界的浓度梯度越陡、同气相求越强（对数，越浓增益越缓）；
+        // 丹田、金丹是凝实的灵气核，像重物聚引一样把周围灵气往里拉，按其大小线性加。
+        // 标定：练气 ρ=0 → 1；淬到 ρ₁ 的筑基身 → 1.6；ρ₁ + 丹田满 DanBase 的初结丹身 → 2.5；
+        // ρ₂ + 丹田满 + 金丹满 YingBase 的初元婴身 → 4（与旧的按境界倍数一致）。
+        public static float Pull(Body b) => 1 + 0.6f * (float)Math.Log(1 + b.Rho / Rho1, 2)
+            + 0.9f * b.Dantian / DanBase + 0.9f * b.Core / YingBase;
         public enum BreakResult { NotReady, Success, Failed, Died }
 
         static float R(Func<double> rng, float a, float b) => a + (b - a) * (float)rng();
@@ -79,7 +86,7 @@ namespace Xianxia.Body
         public static float Absorb(Body b, WorldField w, float months = 1, float focus = 1, Func<double> rng = null)
         {
             if (!b.Alive) return 0;
-            int c = b.Cell; float k = AbsorbK * RealmAbsorb[b.Realm] * Weak(b) * months * focus, got = 0;
+            int c = b.Cell; float k = AbsorbK * Pull(b) * Weak(b) * months * focus, got = 0;
             for (int e = 0; e < 5; e++)
             {
                 if (b.Eff[e] <= 0) continue;
