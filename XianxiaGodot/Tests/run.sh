@@ -2,7 +2,7 @@
 # 无头跑规则层测试（Core/Rules 不依赖引擎）：bash Tests/run.sh [big] [only=名字片段]
 set -e
 cd "$(dirname "$0")/.."
-E=${DOTNET_SDK:-/Applications/Unity/Hub/Editor/6000.6.12f1/Unity.app/Contents/Resources/Scripting/DotNetSdk}
+E=${DOTNET_SDK:-/usr/local/share/dotnet}
 R=$(ls -d $E/packs/Microsoft.NETCore.App.Ref/*/ref/net8.0 | head -1)
 C=$(ls $E/sdk/*/Roslyn/bincore/csc.dll | head -1)
 V=$(ls $E/shared/Microsoft.NETCore.App | head -1)
