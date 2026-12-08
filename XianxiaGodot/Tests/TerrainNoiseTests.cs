@@ -24,6 +24,37 @@ public static class TerrainNoiseTests
         return (land / (double)(W * H), plain / L, hill / L, mount / L, peak);
     }
 
+    // 高于 hmin 的 8 连通片：最大片格数、主轴全长 / 平均宽、片数（≥ 20 格）
+    static (int size, double ratio, int count) Ranges(Land t, float hmin)
+    {
+        int W = WorldField.GW, H = WorldField.GH, n = W * H, best = 0, count = 0; double bestR = 0;
+        var seen = new bool[n]; var st = new System.Collections.Generic.List<int>();
+        for (int s = 0; s < n; s++)
+        {
+            if (seen[s] || t.Height[s] <= hmin) continue;
+            st.Clear(); st.Add(s); seen[s] = true;
+            for (int p = 0; p < st.Count; p++)
+            {
+                int c = st[p];
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = c % W + dx, y = c / W + dy; if (!WorldField.InMap(x, y)) continue;
+                    int j = y * W + x; if (seen[j] || t.Height[j] <= hmin) continue;
+                    seen[j] = true; st.Add(j);
+                }
+            }
+            if (st.Count >= 20) count++;
+            if (st.Count <= best) continue;
+            double mx = st.Average(i => i % W), my = st.Average(i => i / W), sxx = 0, syy = 0, sxy = 0;
+            foreach (int i in st) { double dx = i % W - mx, dy = i / W - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+            double ang = 0.5 * Math.Atan2(2 * sxy, sxx - syy), ux = Math.Cos(ang), uy = Math.Sin(ang), lo = 1e9, hi = -1e9;
+            foreach (int i in st) { double p = (i % W - mx) * ux + (i / W - my) * uy; lo = Math.Min(lo, p); hi = Math.Max(hi, p); }
+            double len = hi - lo + 1;   // 主轴方向的全长；平均宽 = 面积 / 全长（分叉的山系也按「细长」算）
+            best = st.Count; bestR = len / (st.Count / len);
+        }
+        return (best, bestR, count);
+    }
+
     public static void Register()
     {
         T.Case("开天：四边全是海；陆地占 30–60%；不同种子差异明显", () =>
@@ -138,6 +169,23 @@ public static class TerrainNoiseTests
             T.Eq(Land.ContY[^1], Land.Spline(Land.ContX, Land.ContY, 99f), "右端");
             for (int k = 0; k < Land.ContX.Length; k++) T.Near(Land.ContY[k], Land.Spline(Land.ContX, Land.ContY, Land.ContX[k]), 1e-3, $"过控制点 {k}");
             T.Near((Land.ErosY[0] + Land.ErosY[1]) / 2, Land.Spline(Land.ErosX, Land.ErosY, (Land.ErosX[0] + Land.ErosX[1]) / 2), 1e-3, "段中点线性");
+        });
+        T.Case("开天：高山连成山脉——>1500 m 的最大连片狭长（主轴全长/平均宽 > 3，圆片约 1.3）", () =>
+        {
+            int w0 = WorldField.GW, h0 = WorldField.GH;
+            WorldField.Configure(1000, 1000);
+            try
+            {
+                foreach (int seed in new[] { 1, 3 })
+                {
+                    var t = new Land(seed); t.Build();
+                    var (size, ratio, count) = Ranges(t, 1500);
+                    Console.WriteLine($"  1000×1000 种子 {seed}：>1500 m 连片 {count} 片，最大 {size} 格，长/宽 {ratio:F2}");
+                    T.True(size > 2000, $"种子 {seed}：最大山脉 {size} 格");
+                    T.True(ratio > 3, $"种子 {seed}：最大山脉长/宽 {ratio:F2}");
+                }
+            }
+            finally { WorldField.Configure(w0, h0); }
         });
         T.Case("开天：1000×1000 地形生成（含河流切口）在时限内", () =>
         {

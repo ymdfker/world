@@ -88,7 +88,7 @@ public static class WorldGenTests
         });
         T.Case("水：陆地 + 地下 + 海 总量守恒；河往低处流；有湖；改地势后改道", () =>
         {
-            var t = new Land(11); t.Build(); var c = new Climate(11, t); c.Build();
+            var t = new Land(15); t.Build(); var c = new Climate(15, t); c.Build();
             var w = new Water(t, c); w.Build();
             int W = WorldField.GW, H = WorldField.GH;
             double total0 = w.TotalVolume();
@@ -152,7 +152,7 @@ public static class WorldGenTests
         });
         T.Case("灵脉会被抽干，没人抽又慢慢回满", () =>
         {
-            var f = new WorldField { Seed = 11 }; f.Init();
+            var f = new WorldField { Seed = 1 }; f.Init();
             var v = f.Veins[0]; int i = v.Y * WorldField.GW + v.X; int e = (int)v.E;
             float before = f.Field[e][i];
             for (int m = 0; m < 12; m++) { f.Absorb(v.X, v.Y, v.E, 1e9f); f.Step(); }

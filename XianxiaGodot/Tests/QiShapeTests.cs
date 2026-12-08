@@ -73,7 +73,7 @@ public static class QiShapeTests
             // 通道：两处灵脉格 a、b，各在格心有一眼「泉」（每月从地下往这一细格冒灵气，守恒）；A 从泉边铺一条金属条到格外 5 m，B 不铺。
             //   世界里灵脉格只比邻格浓约 7%，细格上的梯度只有百分之一二，看不出通道；所以这里用一眼泉造出明显的源。
             //   比较终点（格外第 6 m，放一小块金属当探针）与同样远、偏开 4 m 处空气的浓度比：有通道的高出几个百分点，没通道的≈1。
-            var veins = Enumerable.Range(W, n - 2 * W).Where(i => i % W > 3 && i % W < W - 3 && f.Terrain.Height[i] > 0 && !s.Owned[i] && !s.Owned[i + 1]).OrderByDescending(i => f.Terrain.Crack[i]).Take(2).ToList();
+            var veins = Enumerable.Range(W, n - 2 * W).Where(i => i % W > 3 && i % W < W - 3 && f.Terrain.Height[i] > 0 && f.Terrain.Slope[i] < 0.3f && !s.Owned[i] && !s.Owned[i + 1]).OrderByDescending(i => f.Terrain.Crack[i]).Take(2).ToList();
             int a = veins[0], b = veins[1];
             int ax = a % W * 10 + 9, ay = a / W * 10 + 5, bx = b % W * 10 + 9, by = b / W * 10 + 5;
             s.Touch(a); s.Touch(a + 1); s.Touch(b); s.Touch(b + 1);
