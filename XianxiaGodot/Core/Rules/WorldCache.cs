@@ -10,7 +10,7 @@ namespace Xianxia.Rules
 {
     public static class WorldCache
     {
-        const int Magic = 0x58585743;   // "XXWC"
+        const int Magic = 0x58585744;   // "XXWD"（地形改多噪声后换代，旧档作废）
         const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         static IEnumerable<FieldInfo> Fields(object o) => o.GetType().GetFields(All)

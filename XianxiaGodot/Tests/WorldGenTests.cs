@@ -31,14 +31,21 @@ public static class WorldGenTests
             int W = WorldField.GW, H = WorldField.GH;
             int hi = 0; for (int i = 0; i < W * H; i++) if (t.Height[i] > t.Height[hi]) hi = i;
             T.True(c.WindSummer[hi] > 1.2f, $"最高峰风大：{c.WindSummer[hi]:F2}");
-            // 冬季风从西北吹来：北缘大山的正南方（下风）是背风处
+            // 冬季风从西北吹来：紧挨高山东南面（下风）的陆地是背风处；上风 30 格内没有更高地的是开阔处
             double lee = 0, open = 0; int nl = 0, no = 0;
-            for (int x = W / 4; x < 3 * W / 4; x++)
-            {
-                int yl = H - 1 - Land.RimCells - 3; if (yl > 0 && t.Height[yl * W + x] > 0) { lee += c.WindWinter[yl * W + x]; nl++; }
-                int yo = H / 3; if (t.Height[yo * W + x] > 0) { open += c.WindWinter[yo * W + x]; no++; }
-            }
-            T.True(lee / nl < 0.8 * (open / no), $"北山脚下冬季背风：{lee / nl:F2} < 腹地 {open / no:F2}");
+            float Up(int x, int y, int s) { int xx = x - s * 707 / 1000, yy = y + s * 707 / 1000; return WorldField.InMap(xx, yy) ? t.Height[yy * W + xx] : -1e9f; }
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x; float h = t.Height[i]; if (h <= 0) continue;
+                    float near = -1e9f, far = -1e9f;
+                    for (int s = 3; s <= 10; s++) near = Math.Max(near, Up(x, y, s));
+                    for (int s = 1; s <= 30; s++) far = Math.Max(far, Up(x, y, s));
+                    if (near > h + 150) { lee += c.WindWinter[i]; nl++; }
+                    else if (far < h + 30 && far > 0) { open += c.WindWinter[i]; no++; }
+                }
+            T.True(nl > 0 && no > 0, $"有背风格 {nl}、开阔格 {no}");
+            T.True(lee / nl < 0.8 * (open / no), $"高山脚下冬季背风：{lee / nl:F2} < 开阔处 {open / no:F2}");
         });
         T.Case("含水层亲近水：地表干、地下水满的格子比地下水空的更亲近水", () =>
         {
@@ -69,17 +76,15 @@ public static class WorldGenTests
             T.True(cov > 0, "旱涝连年");
             T.True(c.Sun.Length == W * H && c.Sun.All(s => s > 0 && s < 1.6f), "日照在合理范围");
         });
-        T.Case("地形：纯函数，分开生成的区块与整体一致；南边是海；东西北是高山", () =>
+        T.Case("地形：纯函数，分开生成的区块与整体一致；外圈是海；陆海参半", () =>
         {
             var t = new Land(11); t.Build();
             int W = WorldField.GW, H = WorldField.GH;
             // 与生成顺序无关：直接按坐标现算 = 缓存数组
             for (int k = 0; k < 500; k++) { int x = (k * 37) % W, y = (k * 53) % H; T.Near(Land.HeightAt(11, x, y), t.BaseHeight[y * W + x], 1e-4, "现算 = 原始地势缓存"); }
-            T.True(t.IsSea(W / 2, 0), "最南一行是海");
-            T.True(t.Height[(H - 1) * W + W / 2] > 600, "北缘是高山");
-            T.True(t.Height[(H / 2) * W + 0] > 600 && t.Height[(H / 2) * W + W - 1] > 600, "东西缘是高山");
+            T.True(t.IsSea(W / 2, 0) && t.IsSea(W / 2, H - 1) && t.IsSea(0, H / 2) && t.IsSea(W - 1, H / 2), "四边中点是海（外圈是海）");
             int land = 0; for (int i = 0; i < W * H; i++) if (t.Height[i] > 0) land++;
-            T.True(land > W * H * 0.6, $"陆地占多数：{land * 100 / (W * H)}%");
+            T.True(land > W * H * 0.3 && land < W * H * 0.6, $"陆地占 30–60%：{land * 100 / (W * H)}%");
         });
         T.Case("水：陆地 + 地下 + 海 总量守恒；河往低处流；有湖；改地势后改道", () =>
         {

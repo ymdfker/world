@@ -142,7 +142,8 @@ public static class BiotaTests
         });
         T.Case("生物·选择：同一种草放在冷暖两地，冷处平均耐寒值逐年升高", () =>
         {
-            var w = W; var L = Fresh();
+            // 取一个有高处缓坡（约 1500 m、冬冷）的世界：小世界里多数种子的缓坡都不够高
+            var w = new WorldField { Seed = 35 }; w.Init(); var L = w.Biota = new Biota(w);
             var ok = Enumerable.Range(0, N).Where(i => L.Land(i) && w.Terrain.Soil[i] > 0.5f && w.Terrain.Slope[i] < 0.4f).ToList();
             int cold = ok.OrderBy(i => w.Climate.Temp(i, 7)).First(), warm = ok.OrderBy(i => w.Climate.Temp(i, 7)).Last();
             L.Add(Species.Grass, cold, 30); L.Add(Species.Grass, warm, 30);

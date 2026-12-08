@@ -54,7 +54,9 @@ public static class ShapeTests
         {
             var t = L(); var s = new Shape(t, null, null);
             int n = WorldField.GW * WorldField.GH;
-            int big = Enumerable.Range(0, n).First(i => t.Height[i] > 50 && t.Slope[i] < 0.05f && t.Crack[i] < 0.05f);
+            int GW = WorldField.GW;
+            float Flatness(int i) => new[] { 0, 1, -1, GW, -GW, GW + 1, GW - 1, -GW + 1, -GW - 1 }.Max(d => t.Slope[i + d]);   // 连同周围一圈的最大坡度
+            int big = Enumerable.Range(GW + 1, n - 2 * GW - 2).Where(i => t.Height[i] > 20 && t.Crack[i] < 0.05f).OrderBy(Flatness).First();   // 最平的一处陆地（细格插值不被邻格的坡带斜）
             int fx = big % WorldField.GW * 10 + 5, fy = big / WorldField.GW * 10 + 5;
             float baseSum() { float a = 0; for (int x = fx - 6; x <= fx + 6; x++) for (int y = fy - 6; y <= fy + 6; y++) a += s.SurfaceAt(x, y); return a; }
             float before = baseSum();
@@ -164,7 +166,7 @@ public static class ShapeTests
             T.Near(total0, w.TotalVolume(), total0 * 1e-6, "守恒");
 
             // 堤：干平地上，西半边灌 1 m 水，中间一道 2 m 高的土堤，东半边不进水
-            int flat = Enumerable.Range(0, n).First(i => t.Height[i] > 80 && t.Slope[i] < 0.03f && !s.Owned[i] && w.Surf[i] < 1 && w.Flow[i] < 50 && w.Fill[i] <= t.Height[i] + 0.01f && Enumerable.Range(-1, 3).All(d => !s.Owned[i + d] && !s.Owned[i + d * W]));
+            int flat = Enumerable.Range(W, n - 2 * W).Where(i => t.Height[i] > 20 && !s.Owned[i] && w.Surf[i] < 1 && w.Flow[i] < 50 && w.Fill[i] <= t.Height[i] + 0.01f && Enumerable.Range(-1, 3).All(d => !s.Owned[i + d] && !s.Owned[i + d * W])).OrderBy(i => t.Slope[i]).First();   // 最平的干地
             int bx = flat % W * 10, by = flat / W * 10;
             for (int y = 0; y < 10; y++) s.Pile(bx + 5, by + y, Mat.Soil, 2);
             var pf = s.Get(flat);
@@ -177,7 +179,7 @@ public static class ShapeTests
             T.Near(total1, w.TotalVolume(), total1 * 1e-6, "守恒");
 
             // 地窖：平地挖 2×2、2 m 深的坑，下一年雨，坑里有水
-            int cel = Enumerable.Range(0, n).First(i => t.Height[i] > 80 && t.Slope[i] < 0.03f && !s.Owned[i] && c.AnnualRain[i] > 600 && Enumerable.Range(-1, 3).All(d => !s.Owned[i + d] && !s.Owned[i + d * W]));
+            int cel = Enumerable.Range(W, n - 2 * W).Where(i => t.Height[i] > 20 && !s.Owned[i] && c.AnnualRain[i] > 600 && Enumerable.Range(-1, 3).All(d => !s.Owned[i + d] && !s.Owned[i + d * W])).OrderBy(i => t.Slope[i]).First();   // 最平的一处
             int cx = cel % W * 10 + 4, cy = cel / W * 10 + 4;
             for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) s.Dig(cx + x, cy + y, 2);
             for (int m = 0; m < 12; m++) Month(m);

@@ -304,7 +304,7 @@ namespace Xianxia.Rules
             string[] names = { "青石镇", "柳河村", "落霞集", "北山堡", "南溪寨", "云水渡", "松风岭", "白石口" };
             Towns.Clear();
             int want = Math.Clamp(GW * GH / 40000, 4, names.Length);
-            int rim = Math.Min(RimCellsSafe, Math.Min(GW, GH) / 4);
+            int rim = Math.Min((int)Land.EdgeBand, Math.Min(GW, GH) / 4);   // 外圈是海，不必去那里找
             for (int k = 0; k < 4000 && Towns.Count < want; k++)
             {
                 int x = Rng.RangeInt(rim, GW - 1 - rim), y = Rng.RangeInt(rim, GH - 1 - rim);
@@ -314,7 +314,6 @@ namespace Xianxia.Rules
                 Towns.Add(new Town { X = x, Y = y, Name = names[Towns.Count] });
             }
         }
-        const int RimCellsSafe = Land.RimCellsMax + 5;
 
         public float At(int x, int y, Element e) => InMap(x, y) ? Field[(int)e][Idx(x, y)] : 0;
         public float Total(int x, int y) { float s = 0; for (int e = 0; e < 5; e++) s += At(x, y, (Element)e); return s; }

@@ -1,6 +1,6 @@
-// 地形与地质（阶段 1b-1）：地势（米）、南边的海、东西北三面高山、表土厚度、坡度、岩层、断层裂隙。
+// 地形与地质：多噪声开天（大陆度/侵蚀度/峰谷/细节 → 分段折线 → 地势，外圈是海）、表土厚度、坡度、岩层、断层裂隙。
 // 原始地势 BaseHeight、岩层、裂隙都是「种子 + 坐标」的纯函数（与区块生成顺序无关）；
-// Height 是原始地势再经河流切口（Carve，非局部）之后的地形：小而浅的洼地被切开排向南海，只留又深又大的洼地成湖。
+// Height 是原始地势再经河流切口（Carve，非局部）之后的地形：小而浅的洼地被切开排向海（任意一边），只留又深又大的洼地成湖。
 using System;
 
 namespace Xianxia.Rules
@@ -10,52 +10,77 @@ namespace Xianxia.Rules
     public sealed class Land
     {
         public readonly int Seed;
-        public float[] BaseHeight, Height, Soil, Slope, Crack;     // 米、米、坡度（高差/水平距离）、裂隙 0–1
+        public float[] BaseHeight, Height, Soil, Slope, Crack, Lake;     // 米、米、坡度（高差/水平距离）、裂隙 0–1、留成湖的洼地格（1）
         public RockKind[] Rock;
         public Land(int seed) { Seed = seed; }
 
         // ---------- 物理参数（起调） ----------
-        public const float SeaBand = 0.12f;            // 南边海带占地图高度的比例
-        public const float RimFrac = 0.08f;            // 东西北三面山脉宽度占地图短边的比例（6–10%）
-        public const int RimCellsMax = 100;            // 山脉宽度上限（格）
-        public static int RimCells => Math.Clamp((int)(Math.Min(WorldField.GW, WorldField.GH) * RimFrac), 6, RimCellsMax);
-        public const int CoastRampMax = 30;            // 海岸到内陆的过渡带上限（格）
-        public static int CoastRamp => Math.Clamp(WorldField.GH / 10, 5, CoastRampMax);
-        public const float RimPeakMin = 1200, RimPeakMax = 2500;   // 边缘山脉峰高（米）
-        public const float InlandRise = 250;           // 区域抬升：越靠近三面山越高，整片大陆向南海倾斜
         public const int FaultCount = 6;               // 断层条数（按 10 km 世界；小世界按面积缩）
         public const float LakeMinDepth = 15, LakeMinArea = 2e6f;  // 洼地够深（米）且够大（平方米）才留成湖，其余被河流切开
 
-        static float Smooth(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+        // ---------- 多噪声开天：四张噪声图 → 分段线性折线 → 高度（参数表） ----------
+        // 波长（格）：大世界取绝对值；小世界按短边比例缩，免得整张图只落在一个噪声值上
+        public const float ContWave = 1500, ContWaveFrac = 0.6f;    // 大陆度 C：低频
+        public const float ErosWave = 600, ErosWaveFrac = 0.35f, ErosGain = 1.4f;    // 侵蚀度 E：中频
+        public const float PeakWave = 260, PeakWaveFrac = 0.52f;    // 峰谷 PV：脊状
+        public const float DetailWave = 40, DetailAmp = 20;         // 细节 D：高频小起伏（米）；平缓处（起伏幅度小）按比例减到两成
+        public const float ContBias = 0.12f;                        // 大陆度整体偏移：调陆地占比
+        public const float EdgeBandFrac = 0.18f, EdgeBandMin = 8;   // 外圈海带宽度（短边比例，至少几格）
+        public const float EdgeDrop = 3f;
+        public const float PeakReliefMin = 0.5f;    // 起伏最多压到一半：小世界也得有够高的山（冷、挡风）
+        public const float ReliefRefCells = 500, ReliefMin = 0.5f;  // 小世界（短边 < 500 格）波长被压短：起伏按峰谷波长的压缩比、基准按 短边/500 一并压低，坡度不因世界小而变陡
+        // Spline_C：大陆度 → 基准高度（米）
+        public static readonly float[] ContX = { -2.5f, -0.6f, -0.3f, -0.08f, 0f, 0.08f, 0.35f, 0.7f, 1.2f };
+        public static readonly float[] ContY = { -3000, -2600, -1200, -200, -5, 8, 100, 350, 800 };
+        // 内陆度：大陆度 → 起伏生效比例（海里和海岸边没有大山）
+        public static readonly float[] InlandX = { 0f, 0.06f, 0.3f };
+        public static readonly float[] InlandY = { 0f, 0.25f, 1f };
+        // Spline_E：侵蚀度 → 起伏幅度（米）。小 = 崎岖，大 = 平缓
+        public static readonly float[] ErosX = { -1f, -0.45f, -0.2f, 0f, 0.25f, 0.5f, 1f };
+        public static readonly float[] ErosY = { 5000, 3600, 900, 200, 40, 8, 5 };
+        // Spline_PV：脊状噪声 → 起伏系数（谷为负、脊为正）
+        public static readonly float[] PvX = { 0f, 0.25f, 0.5f, 0.75f, 1f };
+        public static readonly float[] PvY = { -0.4f, -0.05f, 0.3f, 0.75f, 1f };
 
-        // 侵蚀前的原始地势（纯函数）。Build 之后的 Height[] 还经过河流切口，见 Carve()。
+        // 分段线性折线：xs 递增；两端外取端点值
+        public static float Spline(float[] xs, float[] ys, float t)
+        {
+            if (t <= xs[0]) return ys[0];
+            for (int k = 1; k < xs.Length; k++)
+                if (t < xs[k]) return ys[k - 1] + (ys[k] - ys[k - 1]) * (t - xs[k - 1]) / (xs[k] - xs[k - 1]);
+            return ys[ys.Length - 1];
+        }
+        // 叠几层：最细一层波长不短于 MinOctaveCells 格（小世界少叠几层，免得脊线细碎成锯齿）
+        public const float MinOctaveCells = 16;
+        static int Oct(float wave, int max) => Math.Clamp(1 + (int)MathF.Floor(MathF.Log2(wave / MinOctaveCells)), 1, max);
+        static float Wave(float abs, float frac) => Math.Max(8, Math.Min(abs, frac * Math.Min(WorldField.GW, WorldField.GH)));
+        static float Smooth(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+        public static float EdgeBand => Math.Max(EdgeBandMin, EdgeBandFrac * Math.Min(WorldField.GW, WorldField.GH));
+
+        // 大陆度：低频 fBm 减去离地图边越近越大的压低项 → 外圈是海
+        public static float Continentalness(int seed, int x, int y)
+        {
+            int W = WorldField.GW, H = WorldField.GH;
+            float L = Wave(ContWave, ContWaveFrac);
+            float c = 1.4f * Noise.Fbm(x / L, y / L, seed + 101, Oct(L, 4)) + ContBias;
+            float d = Math.Min(Math.Min(x, W - 1 - x), Math.Min(y, H - 1 - y));
+            return c - EdgeDrop * (1 - Smooth(d / EdgeBand));
+        }
+
+        // 侵蚀前的原始地势（纯函数：只看种子、坐标与世界尺寸）。Build 之后的 Height[] 还经过河流切口，见 Carve()。
         public static float HeightAt(int seed, int x, int y)
         {
-            int W = WorldField.GW, H = WorldField.GH, S = Math.Min(W, H);
-            float hills = 60 + 110 * Noise.Fbm(x / 400f, y / 400f, seed, 5) + 70 * Noise.Fbm(x / 140f, y / 140f, seed + 29, 4);
-            float mask = Math.Max(0, Noise.Fbm(x / 700f, y / 700f, seed + 3, 3) + 0.1f) * 2.2f;
-            float ridge = Noise.Ridged(x / 260f, y / 260f, seed + 7, 4);
-            float mountain = 900 * Math.Max(0, ridge - 0.5f) / 0.5f * Math.Min(1, mask);
-            // 区域坡度：离三面山越近越高，离海越远越高
-            int d = Math.Min(Math.Min(x, W - 1 - x), H - 1 - y);
-            float ks = 0.06f * S;   // 软最小：到三边的距离平滑合成，免得山麓在角上折出 45° 棱线
-            float ds = -ks * MathF.Log(MathF.Exp(-x / ks) + MathF.Exp(-(W - 1 - x) / ks) + MathF.Exp(-(H - 1 - y) / ks));
-            float coast = H * SeaBand + Math.Min(32f, H * 0.05f) * Noise.Fbm(x / 90f, 0.5f, seed + 11, 3);
-            float inland = Math.Clamp((y - coast) / (H - coast), 0, 1);
-            int R = RimCells;
-            float dw = Math.Max(0, ds) + 1.2f * R * Noise.Fbm(x / 300f, y / 300f, seed + 31, 3);   // 弯曲的山麓线
-            float q = Math.Clamp(1 - dw / (0.3f * S), 0, 1);
-            float regional = 15 + 380 * inland + InlandRise * q * q;
-            // 东西北三面山脉：宽、脊状、内缘参差
-            float dn = d + 0.35f * R * Noise.Fbm(x / 160f, y / 160f, seed + 19, 3);
-            float env = Smooth(1.15f - dn / R);
-            float peak = RimPeakMin + (RimPeakMax - RimPeakMin) * Math.Clamp(0.5f + 1.2f * Noise.Fbm(x / 500f, y / 500f, seed + 23, 2), 0, 1);
-            float rim = peak * env * (0.35f + 0.65f * Noise.Ridged(x / 90f, y / 90f, seed + 21, 5));
-            float h = regional + hills + Math.Max(mountain, rim);
-            // 南边：海岸带往下沉到海平面以下
-            if (y < coast) h = Math.Min(h, -10 - (coast - y) * 2);
-            else if (y < coast + CoastRamp) h = Math.Min(h, (y - coast) / CoastRamp * h);
-            return h;
+            float C = Continentalness(seed, x, y);
+            float Le = Wave(ErosWave, ErosWaveFrac), Lp = Wave(PeakWave, PeakWaveFrac);
+            float E = ErosGain * Noise.Fbm(x / Le + 37.1f, y / Le - 11.3f, seed + 202, Oct(Le, 3));
+            float PV = Noise.Ridged(x / Lp, y / Lp, seed + 303, Oct(Lp, 4));
+            float relief = Spline(ErosX, ErosY, E);
+            float D = DetailAmp * Math.Clamp(relief / 400, 0.15f, 1) * 1.4f * Noise.Fbm(x / DetailWave, y / DetailWave, seed + 404, Oct(DetailWave, 3));
+            float b = Spline(ContX, ContY, C);
+            float kb = Math.Clamp(Math.Min(WorldField.GW, WorldField.GH) / ReliefRefCells, ReliefMin, 1), kr = Math.Clamp(Lp / PeakWave, PeakReliefMin, 1);
+            float h = (b > 0 ? b * kb : b) + kr * Spline(InlandX, InlandY, C) * relief * Spline(PvX, PvY, PV) + D * Spline(InlandX, InlandY, C + 0.06f);
+            // 海陆由大陆度定：海岸线外是海、线内是陆（谷底不低于海面，免得内陆冒出海水）
+            return b < 0 ? Math.Min(h, -1) : Math.Max(h, 0.5f);
         }
 
         public static float CrackAt(int seed, int x, int y)
@@ -97,7 +122,8 @@ namespace Xianxia.Rules
             {
                 for (int x = 0; x < W; x++) { int i = y * W + x; BaseHeight[i] = Height[i] = HeightAt(Seed, x, y); Crack[i] = CrackAt(Seed, x, y); Rock[i] = RockAt(Seed, x, y, Crack[i]); }
             });
-            Carve(Height, W, H);
+            Lake = new float[n];
+            Carve(Height, W, H, Lake);
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
@@ -112,23 +138,12 @@ namespace Xianxia.Rules
         // 河流切口（priority-flood + carving，Barnes 2014 的思路）：从海往内陆按高度扩展；
         // 遇到比出口还低的洼底，就把从它到海的路径往下切成单调下坡（河谷）。只有又深又大的洼地不切，留成湖。
         static readonly int[] OX = { 1, -1, 0, 0, 1, 1, -1, -1 }, OY = { 0, 0, 1, -1, 1, -1, 1, -1 };
-        public static void Carve(float[] h, int W, int H)
+        public static void Carve(float[] h, int W, int H, float[] lakeOut = null)
         {
             int n = W * H;
             // 1. 普通填洼，量出每片洼地的面积与深度
             var fill = new float[n]; var done = new bool[n]; var heap = new MinHeap(n);
-            for (int i = 0; i < n; i++) if (h[i] < 0) { fill[i] = h[i]; done[i] = true; heap.Push(i, h[i]); }
-            while (heap.Count > 0)
-            {
-                int c = heap.Pop(), cx = c % W, cy = c / W;
-                for (int k = 0; k < 8; k++)
-                {
-                    int x = cx + OX[k], y = cy + OY[k];
-                    if (x < 0 || y < 0 || x >= W || y >= H) continue;
-                    int j = y * W + x; if (done[j]) continue;
-                    done[j] = true; fill[j] = Math.Max(h[j], fill[c]); heap.Push(j, fill[j]);
-                }
-            }
+            FillDepressions(h, W, H, fill, done, heap);
             var lake = new bool[n]; var comp = new int[n]; var stack = new System.Collections.Generic.List<int>();
             float minCells = Math.Min(LakeMinArea / (WorldField.CellMeters * WorldField.CellMeters), n * 0.01f);
             for (int s = 0; s < n; s++)
@@ -165,6 +180,41 @@ namespace Xianxia.Rules
                     float dist = (i % W != d % W && i / W != d / W ? 1.4142f : 1) * WorldField.CellMeters;
                     float F = ErodeK * MathF.Sqrt(acc[i]) / dist;
                     h[i] = (h[i] + F * Math.Max(0, h[d])) / (1 + F);
+                }
+            }
+            // 3. 湖的范围按切口之后的地形重量：与留下的湖连在一起、填后仍积水的洼格都算湖
+            if (lakeOut == null) return;
+            FillDepressions(h, W, H, fill, done, heap);
+            var q = new System.Collections.Generic.Queue<int>();
+            for (int i = 0; i < n; i++) { lakeOut[i] = lake[i] ? 1 : 0; if (lake[i]) q.Enqueue(i); }
+            while (q.Count > 0)
+            {
+                int c = q.Dequeue(), cx = c % W, cy = c / W;
+                for (int k = 0; k < 8; k++)
+                {
+                    int x = cx + OX[k], y = cy + OY[k];
+                    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                    int j = y * W + x;
+                    if (lakeOut[j] > 0 || h[j] < 0 || fill[j] <= h[j] + 0.01f) continue;
+                    lakeOut[j] = 1; q.Enqueue(j);
+                }
+            }
+        }
+
+        // 普通填洼（从海出发的 priority-flood）：fill = 水漫到的高度
+        static void FillDepressions(float[] h, int W, int H, float[] fill, bool[] done, MinHeap heap)
+        {
+            int n = W * H; Array.Clear(done, 0, n);
+            for (int i = 0; i < n; i++) if (h[i] < 0) { fill[i] = h[i]; done[i] = true; heap.Push(i, h[i]); }
+            while (heap.Count > 0)
+            {
+                int c = heap.Pop(), cx = c % W, cy = c / W;
+                for (int k = 0; k < 8; k++)
+                {
+                    int x = cx + OX[k], y = cy + OY[k];
+                    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                    int j = y * W + x; if (done[j]) continue;
+                    done[j] = true; fill[j] = Math.Max(h[j], fill[c]); heap.Push(j, fill[j]);
                 }
             }
         }
