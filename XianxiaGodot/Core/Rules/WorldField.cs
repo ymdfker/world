@@ -106,6 +106,20 @@ namespace Xianxia.Rules
             AttachShape();
         }
 
+        // 往某大格的天地灵气里加（q 可为负）。动过的大格同时改细格：加的均摊，减的按量比例扣，保持「大格 = 细格之和」
+        public void AddQi(int e, int i, float q)
+        {
+            if (q == 0) return;
+            var p = Shape?.Get(i);
+            if (p != null && p.Q != null)
+            {
+                var fq = p.Q[e];
+                if (q > 0) { float d = q / Patch.NN; for (int k = 0; k < Patch.NN; k++) fq[k] += d; }
+                else { float s = 0; foreach (var v in fq) s += v; float r = s > 0 ? Math.Min(1, -q / s) : 0; for (int k = 0; k < Patch.NN; k++) fq[k] -= fq[k] * r; }
+            }
+            Field[e][i] += q;
+        }
+
         void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); Shape.QiField = Field; Shape.Matter = Matter; }
 
         static readonly float[][] RockAff = { Land.RockAffinity(RockKind.Stone), Land.RockAffinity(RockKind.Igneous), Land.RockAffinity(RockKind.Ore) };
