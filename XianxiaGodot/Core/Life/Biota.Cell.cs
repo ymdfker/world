@@ -51,7 +51,7 @@ namespace Xianxia.Life
                     E = 0;
                     if (D > 0)
                     {
-                        float want = sp.Attack * Grow[s][i] * M * (1 + sp.WaterRatio) * D / (1 + sp.Handle * D);
+                        float want = Math.Min(sp.Attack * Grow[s][i] * M * (1 + sp.WaterRatio) * D / (1 + sp.Handle * D), sp.IntakeK * M * (1 + sp.WaterRatio));   // 肠胃上限 ∝ 群体活重
                         var q = _q5 ??= new float[5];
                         foreach (int p in sp.Eats) E += Consume(p, i, want * Avail(p, i) / D, sp, q);
                         for (int e = 0; e < 5; e++) { if (q[e] <= 0) continue; if (e == sp.Elem) Qi[s][i] += q[e]; else _f.AddQi(e, i, q[e]); q[e] = 0; }

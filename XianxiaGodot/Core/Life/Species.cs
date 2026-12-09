@@ -23,6 +23,7 @@ namespace Xianxia.Life
         public bool Big, Aquatic;
         public float EyeK = 1, EarK = 1, NoseK = 1;    // 2a：感官灵敏度（人 = 1）
         public int[] Eats = Array.Empty<int>(); public float Attack, Handle; public int Range = 5;   // 饱和捕食；大动物够得着的半径（格）
+        public float IntakeK = 1;                       // 肠胃：每 kg 活体重每月最多吞多少 kg 干食（胃容量 × 每月排空次数）
         public int Elem; public float Aff;              // 主属性与亲近（静态构造里算）
         public float DryFrac => 1 / (1 + WaterRatio);
         public bool Plant => Feed == Feed.Photo;
@@ -45,10 +46,10 @@ namespace Xianxia.Life
             new Species { Name = "松",     Feed = Feed.Photo, Fiber = 0.95f, Sugar = 0.03f, Fat = 0.02f, WaterRatio = 0.7f, Height = 15f,  LeafK = 1.5f, MaintK = 0.01f, Adult = 800,   LifeYr = 200, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 8,  TWidth = 14, WetOpt = 0.35f, EdibleFrac = 0.01f },
             new Species { Name = "阔叶树", Feed = Feed.Photo, Fiber = 0.96f, Sugar = 0.03f, Fat = 0.01f, WaterRatio = 0.8f, Height = 20f,  LeafK = 2f,   MaintK = 0.01f, Adult = 1000,  LifeYr = 150, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 16, TWidth = 10, WetOpt = 0.55f, EdibleFrac = 0.01f },
             new Species { Name = "鱼",     Feed = Feed.Plankton, Fiber = 0.1f, Sugar = 0.1f, Fat = 0.8f, WaterRatio = 3f,  MaintK = 0.5f, Adult = 1,  LifeYr = 4,  Disperse = 0.1f, TOpt = 15, TWidth = 10, Aquatic = true },
-            new Species { Name = "兔", EarK = 3, NoseK = 10,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 2,  LifeYr = 3,  Disperse = 0.1f, TOpt = 12, TWidth = 15, DigFiber = 0.4f, Eats = new[] { Grass, Grain, Tuber, Shrub }, Attack = 0.25f, Handle = 0.05f },
-            new Species { Name = "鹿", EarK = 3, NoseK = 20,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 2.3f, MaintK = 0.5f, Adult = 80, LifeYr = 15, MatureYr = 2, SeasonFrom = 5, SeasonTo = 5, TOpt = 10, TWidth = 18, DigFiber = 0.5f, Big = true, Eats = new[] { Grass, Shrub, Fruit, Broad }, Attack = 0.05f, Handle = 0.02f },
-            new Species { Name = "狼", EarK = 2, NoseK = 40,      Feed = Feed.Hunt,  Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 40, LifeYr = 12, MatureYr = 2, SeasonFrom = 4, SeasonTo = 4, Litter = 4, TOpt = 5, TWidth = 25, Big = true, Eats = new[] { Rabbit }, Attack = 0.1f, Handle = 0.1f },
-            new Species { Name = "熊", EyeK = 0.5f, NoseK = 60,      Feed = Feed.Hunt,  Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 250, LifeYr = 25, MatureYr = 4, SeasonFrom = 2, SeasonTo = 2, Litter = 2, TOpt = 5, TWidth = 25, DigFiber = 0.2f, Big = true, Eats = new[] { Fruit, Tuber, Fish, Rabbit }, Attack = 0.05f, Handle = 0.05f, Range = 6 },
+            new Species { Name = "兔", IntakeK = 2.0f, EarK = 3, NoseK = 10,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 2,  LifeYr = 3,  Disperse = 0.1f, TOpt = 12, TWidth = 15, DigFiber = 0.4f, Eats = new[] { Grass, Grain, Tuber, Shrub }, Attack = 0.25f, Handle = 0.05f },
+            new Species { Name = "鹿", IntakeK = 0.9f, EarK = 3, NoseK = 20,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 2.3f, MaintK = 0.5f, Adult = 80, LifeYr = 15, MatureYr = 2, SeasonFrom = 5, SeasonTo = 5, TOpt = 10, TWidth = 18, DigFiber = 0.5f, Big = true, Eats = new[] { Grass, Shrub, Fruit, Broad }, Attack = 0.05f, Handle = 0.02f },
+            new Species { Name = "狼", IntakeK = 1.4f, EarK = 2, NoseK = 40,      Feed = Feed.Hunt,  Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 40, LifeYr = 12, MatureYr = 2, SeasonFrom = 4, SeasonTo = 4, Litter = 4, TOpt = 5, TWidth = 25, Big = true, Eats = new[] { Rabbit }, Attack = 0.1f, Handle = 0.1f },
+            new Species { Name = "熊", IntakeK = 1.2f, EyeK = 0.5f, NoseK = 60,      Feed = Feed.Hunt,  Fiber = 0.23f, Sugar = 0.06f, Fat = 0.71f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 250, LifeYr = 25, MatureYr = 4, SeasonFrom = 2, SeasonTo = 2, Litter = 2, TOpt = 5, TWidth = 25, DigFiber = 0.2f, Big = true, Eats = new[] { Fruit, Tuber, Fish, Rabbit }, Attack = 0.05f, Handle = 0.05f, Range = 6 },
         };
 
         static Species()

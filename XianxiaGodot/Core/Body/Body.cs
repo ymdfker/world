@@ -41,6 +41,8 @@ namespace Xianxia.Body
 
         // ---------- 饥饱、生育 ----------
         public bool Bigu;                             // 玩家强制辟谷；否则饭量按身体自养份额算（见 BodyRules.Need）
+        public float GutK = BodyRules.GutKHuman;      // 肠胃：每 kg 体重每月最多过多少 kg 干食（胃容量 × 排空次数）
+        public float Gulped;                          // 本月已吞下的干食 kg（月末清零）
         public float Eaten, Reserve, Deficit;         // 本月吃进的可消化物 kg；体内储备；累计亏空
         public long PregnantAt = -1; public int PregFather;
         public int[] FetusElem = new int[Xue]; public float[] FetusCap0 = new float[Xue];

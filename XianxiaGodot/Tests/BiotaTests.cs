@@ -207,6 +207,23 @@ public static class BiotaTests
             T.True(!w.Matter.All.Contains(body) || body.Dry < 0.5f * dry0, "尸体烂掉");
             T.True(L.Nut[hc] > nut0, "腐殖还土成养分");
         });
+        T.Case("生物·肠胃上限：狼一月最多吞 IntakeK × 体重；剩下的兔留在格里；干物守恒", () =>
+        {
+            var w = W; var L = Fresh(); var rng = BTH.Rng(7);
+            int c = Enumerable.Range(0, N).First(i => Flat(w, i) && i % WorldField.GW > 20 && i / WorldField.GW > 20);
+            int cx = c % WorldField.GW, cy = c / WorldField.GW;
+            for (int y = cy - 5; y <= cy + 5; y++) for (int x = cx - 5; x <= cx + 5; x++) L.Add(Species.Rabbit, WorldField.Idx(x, y), 50);
+            var wolf = Beast.Spawn(L, Species.Wolf, cx + 0.5f, cy + 0.5f, 3, rng);
+            double cap = Species.All[Species.Wolf].IntakeK * wolf.Mass;
+            wolf.Gulped = (float)cap - 5;   // 这月已吞了不少，胃只剩 5 kg 的空
+            double r0 = L.Sum(Species.Rabbit), b0 = L.Balance().dry;
+            Beast.Forage(wolf, L, Species.Rabbit);
+            double took = r0 - L.Sum(Species.Rabbit);
+            T.Near(5, took, 0.05, $"只吞下胃里剩的空 {took:F2} kg 干（上限 {cap:F1}）");
+            T.True(L.Sum(Species.Rabbit) > 0.9 * r0, "兔大多还在");
+            T.Near(0, Beast.Forage(wolf, L, Species.Rabbit), 1e-3, "胃满再吃不下");
+            T.Near(b0, L.Balance().dry, 1e-3 * r0, "干物守恒");
+        });
         T.Case("生物·性能：全物种每月耗时（200×120 < 30 ms；1000×1000 < 1500 ms）", () =>
         {
             var w = W; var L = Fresh(); L.Populate();

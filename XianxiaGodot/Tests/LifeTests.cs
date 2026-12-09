@@ -34,6 +34,20 @@ public static class LifeTests
             for (int m = 0; m < 6; m++) { T.Near(7, BodyRules.Feed(a, baby, g2, 7, w), 1e-4, "喂"); BodyRules.Month(baby, w, bs, rng); }
             T.True(baby.Alive, "喂着就活");
         });
+        T.Case("生理·肠胃上限：一月最多吞 GutK × 体重 kg 干食，吞不下的留在世界里；多吃只补储备到上限", () =>
+        {
+            var w = BTH.W; var bs = new Bodies(); var rng = BTH.Rng();
+            var a = BTH.Person(bs, 30, 30, 30, BTH.None(), 0);
+            float cap = a.GutK * a.Mass;
+            var g = BTH.Grain(bs, a, 200); float m0 = g.Mass, dryF = g.Dry / g.Mass;
+            float got = BodyRules.Eat(a, g, 200, w);
+            T.Near(cap / dryF, got, 1e-3, $"只吞下 {got:F1} kg（胃 {cap:F0} kg 干）");
+            T.Near(m0 - got, g.Mass, 1e-3, "剩下的还在手里"); T.True(w.Matter.All.Contains(g), "东西还在世界里");
+            T.Near(0, BodyRules.Eat(a, g, 10, w), 1e-9, "胃满了再吞不下");
+            BodyRules.Month(a, w, bs, rng);
+            T.Near(BodyRules.ReserveMonths * BodyRules.Need(a), a.Reserve, 1e-3, "多吃只补满储备");
+            T.True(BodyRules.Eat(a, g, 10, w) > 0, "过了一月又能吃");
+        });
         T.Case("生理·饭量随身体开发下降：ρ、丹田越高越少，到筑基身体为 0；Bigu 强制为 0", () =>
         {
             var bs = new Bodies();

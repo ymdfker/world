@@ -21,7 +21,7 @@ namespace Xianxia.Life
         {
             var sp = Species.All[s];
             var b = BodyRules.Born(L.Beasts, x, y, age, L.F.Tick, rng, elem ?? NoXue, cap0 ?? new float[Body.Xue]);
-            b.Species = s; b.EyeK = sp.EyeK; b.EarK = sp.EarK; b.NoseK = sp.NoseK; b.Life = sp.LifeYr * (0.8f + 0.4f * (float)rng()); b.Mass = mass;
+            b.Species = s; b.EyeK = sp.EyeK; b.EarK = sp.EarK; b.NoseK = sp.NoseK; b.Life = sp.LifeYr * (0.8f + 0.4f * (float)rng()); b.Mass = mass; b.GutK = sp.IntakeK;
             b.NeedOverride = NeedOf(sp, b, Climate.MeanTemp);
             b.Reserve = BodyRules.ReserveMonths * BodyRules.Need(b);
             return b;
@@ -48,9 +48,9 @@ namespace Xianxia.Life
                     if (a > 0) { cells.Add((i, a)); D += a; }
                 }
             if (D <= 0) return 0;
-            float want = sp.Attack * b.Mass * D / (1 + sp.Handle * D), E = 0;
+            float want = Math.Min(sp.Attack * b.Mass * D / (1 + sp.Handle * D), BodyRules.GutRoom(b)), E = 0;   // 胃满即止，剩下的留在格里
             var q = new float[5];
-            foreach (var (i, a) in cells) E += L.Consume(prey, i, want * a / D, sp, q);
+            foreach (var (i, a) in cells) { float a0 = L.Avail(prey, i); E += L.Consume(prey, i, want * a / D, sp, q); b.Gulped += a0 - L.Avail(prey, i); }
             L.Respired += E; b.Eaten += E;
             BodyRules.Ingest(b, L.F, q);             // 凡兽存不住，散回所在格
             return E;
