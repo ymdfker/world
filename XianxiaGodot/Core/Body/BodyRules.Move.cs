@@ -49,7 +49,7 @@ namespace Xianxia.Body
                 What = new Change { Of = Subject.Body, Id = b.Id, Prop = "X,Y", From = from, To = (x, y) } });
         }
 
-        // 说话：words 是什么由说的人定（世界不解释）
+        // 说话：words 是什么由说的人定（世界不解释）。2b：可以是一条事实（Cognition.Fact，可为假）或一条做法（Cognition.Recipe）
         public static void Speak(Body b, WorldField w, object words, float db = 60)
         {
             if (!b.Alive) return;

@@ -9,6 +9,8 @@ namespace Xianxia.Rules
     {
         public Signals Sig => _f?.Signals;
         public const float HandSize = 0.5f;   // 交接时手、臂在动：看得见的变化最少有手那么大
+        // 看上去主要是什么：干物质里最多的成分（全是水就是水）
+        public static int Looks(Thing t) { int best = 0; float m = -1; for (int k = 1; k < Comps.N; k++) if (t.C[k] > m) { m = t.C[k]; best = k; } return m > 0 ? best : 0; }
         public static float Size(Thing t) => Math.Max(0.05f, MathF.Cbrt(Math.Max(0, t.Volume)));
 
         void Emit(int fx, int fy, Signal s) { if (Sig == null) return; s.X = fx + 0.5f; s.Y = fy + 0.5f; s.Tick = _f.Tick; Sig.Emit(s); }

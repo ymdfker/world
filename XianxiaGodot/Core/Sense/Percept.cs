@@ -17,5 +17,6 @@ namespace Xianxia.Sense
         public object Said;                 // ≥ Kind：听清的话
         public Trace Trace;                 // 看见的地面痕迹（≥ Kind 才有内容；Who 才知道谁留的）
         public int Age = -1;                // ≥ Kind：看得出大致年纪
+        public int Looks = -1;              // ≥ Kind：看得出东西主要是什么（成分 Comp 下标）；-1 = 不是东西或看不清
     }
 }

@@ -59,7 +59,7 @@ namespace Xianxia.Sense
                             float ct = c * Matter.Size(t) / Organs.Size(b); if (ct < 1) continue;
                             var gt = Organs.GradeOf(ct);
                             into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = ct, Grade = gt,
-                                What = State(new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", To = b.Id }, gt) });
+                                What = State(new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", To = b.Id }, gt), Looks = gt >= Grade.Kind ? Matter.Looks(t) : -1 });
                         }
                 }
                 foreach (var f in sc.Fires)
@@ -69,7 +69,7 @@ namespace Xianxia.Sense
                     var p = sc.Path(mx, my, mz, fx, fy, sc.Ground(fx, fy) + 0.3f); if (p.Ground || p.Walls > 0) continue;
                     c *= MathF.Exp(-p.Leaf); if (c < 1) continue;
                     var g = Organs.GradeOf(c);
-                    into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = fx, Y = fy, Clarity = c, Grade = g, What = State(new Change { Of = Subject.Thing, Id = f.T.Id, Prop = "Burning", To = true }, g) });
+                    into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = fx, Y = fy, Clarity = c, Grade = g, What = State(new Change { Of = Subject.Thing, Id = f.T.Id, Prop = "Burning", To = true }, g), Looks = g >= Grade.Kind ? Matter.Looks(f.T) : -1 });
                 }
                 if (sc.S != null) SeeTraces(sc, me, eye, mx, my, mz, into);
             }
