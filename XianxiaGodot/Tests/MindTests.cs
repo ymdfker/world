@@ -235,7 +235,7 @@ public static class MindTests
             c.EyeK = 0; Take(c); c.EyeK = 1;   // 先只听见（闭着眼）
             var fc = mc.Get(Subject.Thing, t.Id, "Holder");
             T.True(fc != null && fc.Hand == 2 && fc.Via[0] == b.Id && fc.Via[1] == a.Id, "c 听到的带着来源链 b←a");
-            w.Signals.Clear(); Take(c);   // 同一时候亲眼看见东西在 k 手里
+            Take(c);   // 同一时候亲眼看见东西在 k 手里（那两句话还在空气里，再听见也不算新消息）
             T.True(mc.Get(Subject.Thing, t.Id, "Holder") is Fact f && f.Hand == 0 && (int)f.Value == k.Id, "亲见盖过听来的");
             float da = ta0 - mc.Trust(a.Id), db = tb0 - mc.Trust(b.Id);
             T.True(da > 0 && db > 0 && da > db, $"源头 a 掉得多：a {da:F3}、b {db:F3}");
@@ -243,9 +243,24 @@ public static class MindTests
             // 撒谎者也可谎报来源：B 说「是 D 告诉我的」——链按我所知记账
             w.Signals.Clear(); var d = At(950.5f, 680.5f); var e = At(902.5f, 680.5f); var me = Ms.Of(e);
             BodyRules.Speak(b, w, new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Holder", Value = b.Id, Tick = t0, Via = new[] { d.Id } }, 60);
-            e.EyeK = 0; Take(e); e.EyeK = 1; w.Signals.Clear(); Take(e);
+            e.EyeK = 0; Take(e); e.EyeK = 1; Take(e);
             T.True(me.Record(d.Id).bad == 1 && me.Record(b.Id).bad == Mind.RelayK, $"被谎报的来源背了锅：d {me.Record(d.Id)}、b {me.Record(b.Id)}");
             w.Matter.Remove(t); Gone(a, b, c, k, d, e); w.Signals.Clear();
+        });
+
+        T.Case("认知·同一句话：再听见三遍也只是一句——不重记、对证只记一次账", () =>
+        {
+            var w = W; w.Signals.Clear(); long t0 = 6900; w.Tick = t0;
+            var a = At(700.5f, 690.5f); var c = At(703.5f, 690.5f); var k = At(704.5f, 690.5f);
+            var t = Stick(k, 2); var mc = Ms.Of(c);
+            BodyRules.Speak(a, w, new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Holder", Value = a.Id, Tick = t0 }, 60);   // 假话
+            c.EyeK = 0; Take(c); var f1 = mc.Get(Subject.Thing, t.Id, "Holder"); float s1 = f1.Strength;
+            Take(c); Take(c);   // 话还在空气里，又听见两遍
+            var f3 = mc.Get(Subject.Thing, t.Id, "Holder");
+            T.True(f3 != null && f3.Hand == 1 && Math.Abs(f3.Strength - s1) < 1e-4f, $"三遍仍是一句：强度 {s1:F3} → {f3?.Strength:F3}");
+            c.EyeK = 1; Take(c); Take(c);   // 睁眼看见真相（话仍在）
+            T.True(mc.Record(a.Id).bad == 1 && mc.Record(a.Id).ok == 0, $"对证只记一次账：{mc.Record(a.Id)}");
+            w.Matter.Remove(t); Gone(a, c, k); w.Signals.Clear();
         });
 
         T.Case("认知·无标签：感知与认知里只有物理属性与变化，没有贼、好人、抢之类", () =>

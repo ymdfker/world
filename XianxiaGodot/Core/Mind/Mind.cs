@@ -87,7 +87,7 @@ namespace Xianxia.Cognition
                 if (f.Strength < P.Forget) (drop ??= new List<Key>()).Add(kv.Key);
             }
             if (drop != null) foreach (var k in drop) _facts.Remove(k);
-            FadeImpressions(); FadeRecipes(tick);
+            FadeImpressions(); FadeRecipes(tick); ForgetHeard(tick);
         }
 
         // 两个值算不算一样（粗：量差 10% 内、位置 20 m 内；Id 要相同）

@@ -34,6 +34,22 @@ namespace Xianxia.Cognition
         public float Belief(Fact f) { float b = 1; foreach (var v in f.Via) b *= Trust(v); return b; }
         public float Belief(int[] via) { float b = 1; foreach (var v in via) b *= Trust(v); return b; }
 
+        // 听过的话（信号编号 → 说出的时刻）：同一句话只算一次消息——不重记、不当新传闻加强、对证只记一次账。
+        //   转述是另一句话（新编号），照常算。信号每月开头散尽，上个月以前的编号不会再被听见，Month 里一并忘掉。
+        readonly Dictionary<long, long> _heard = new Dictionary<long, long>();
+        bool Heard(long id, long tick)
+        {
+            if (id == 0) return true;   // 没编号（不是经 Signals 发出的）：无从去重
+            if (_heard.ContainsKey(id)) return false;
+            _heard[id] = tick; return true;
+        }
+        void ForgetHeard(long tick)
+        {
+            List<long> drop = null;
+            foreach (var kv in _heard) if (kv.Value < tick - 1) (drop ??= new List<long>()).Add(kv.Key);
+            if (drop != null) foreach (var k in drop) _heard.Remove(k);
+        }
+
         static int[] Prepend(int who, int[] via) { var r = new int[via.Length + 1]; r[0] = who; Array.Copy(via, 0, r, 1, via.Length); return r; }
 
         // 听见 speaker 说了一条事实（原样是说话人给出的那份；这里复制）

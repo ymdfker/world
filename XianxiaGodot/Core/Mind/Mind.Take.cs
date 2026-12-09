@@ -31,7 +31,7 @@ namespace Xianxia.Cognition
                     Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "X,Y", Value = (p.X, p.Y), Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     continue;
                 }
-                if (p.Said != null && p.Who != 0)
+                if (p.Said != null && p.Who != 0 && Heard(p.SaidId, p.SaidTick))
                 {
                     if (p.Said is Fact sf) Hear(sf, p.Who, tick);
                     else if (p.Said is Recipe sr) HearRecipe(sr, p.Who, tick);

@@ -28,6 +28,7 @@ namespace Xianxia.Sense
         public int SrcKind = int.MinValue;   // 发出它的身体的物种（-1 人）
         public Change What;         // 变化内容
         public object Said;         // 说出的话（声音带着）
+        public long Id;             // 这一次发出的唯一编号（Emit 时给）：同一句话在空气里留着、被再听见，仍是同一句
     }
 
     public sealed class Signals
@@ -35,10 +36,12 @@ namespace Xianxia.Sense
         public const float Bucket = 160f;
         readonly Dictionary<long, List<Signal>> _b = new Dictionary<long, List<Signal>>();
         public int Count { get; private set; }
+        static long _next;   // 全局递增：编号永不重复（跨 Clear）
         public static long Key(int bx, int by) => ((long)by << 32) | (uint)bx;
 
         public void Emit(Signal s)
         {
+            s.Id = System.Threading.Interlocked.Increment(ref _next);
             long k = Key((int)Math.Floor(s.X / Bucket), (int)Math.Floor(s.Y / Bucket));
             lock (_b) { if (!_b.TryGetValue(k, out var l)) _b[k] = l = new List<Signal>(); l.Add(s); Count++; }
         }

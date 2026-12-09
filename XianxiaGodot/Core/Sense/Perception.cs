@@ -187,7 +187,7 @@ namespace Xianxia.Sense
             var p = new Percept { Tick = tick, By = by, X = s.X, Y = s.Y, Level = level, Clarity = c, Grade = g, What = State(s.What, g) };
             if (s.Src != 0 && g >= Grade.Kind) p.Kind = s.SrcKind;
             if (s.Src != 0 && g >= Grade.Who) p.Who = s.Src;
-            if (sound && g >= Grade.Kind) p.Said = s.Said;
+            if (sound && g >= Grade.Kind) { p.Said = s.Said; p.SaidId = s.Id; p.SaidTick = s.Tick; }
             return p;
         }
         static Change State(Change ch, Grade g) => ch == null || g < Grade.Kind ? null : g >= Grade.Who ? ch : ch.Blur();

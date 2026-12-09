@@ -18,6 +18,9 @@ namespace Xianxia.Rules
                      || f.FieldType == typeof(float[][]) || f.FieldType == typeof(RockKind[]))
             .OrderBy(f => f.Name, StringComparer.Ordinal);
 
+        // 代码一改（重新编译）旧档就作废：防止调地形参数后还读旧档
+        static readonly string Build = typeof(WorldCache).Assembly.ManifestModule.ModuleVersionId.ToString();
+
         static object[] Parts(WorldField w) => new object[] { w.Terrain, w.Climate, w.Water, w };
 
         public static void Save(WorldField w, string path)
@@ -26,7 +29,7 @@ namespace Xianxia.Rules
             string tmp = path + ".tmp";
             using (var bw = new BinaryWriter(File.Create(tmp)))
             {
-                bw.Write(Magic); bw.Write(WorldField.GW); bw.Write(WorldField.GH); bw.Write(w.Seed);
+                bw.Write(Magic); bw.Write(Build); bw.Write(WorldField.GW); bw.Write(WorldField.GH); bw.Write(w.Seed);
                 foreach (var part in Parts(w))
                 {
                     var fs = Fields(part).ToList();
@@ -45,7 +48,7 @@ namespace Xianxia.Rules
             try
             {
                 using var br = new BinaryReader(File.OpenRead(path));
-                if (br.ReadInt32() != Magic || br.ReadInt32() != WorldField.GW || br.ReadInt32() != WorldField.GH || br.ReadInt32() != w.Seed) return false;
+                if (br.ReadInt32() != Magic || br.ReadString() != Build || br.ReadInt32() != WorldField.GW || br.ReadInt32() != WorldField.GH || br.ReadInt32() != w.Seed) return false;
                 foreach (var part in Parts(w))
                 {
                     var byName = Fields(part).ToDictionary(f => f.Name);
