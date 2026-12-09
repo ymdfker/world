@@ -68,6 +68,7 @@ namespace Xianxia.Volition
             _try = p.Recipe; if (_try == null) return;
             _tryAt = new HashSet<string>(); _tryIds = new HashSet<int>();
             foreach (var t in Held()) { _tryAt.Add("持:" + (Comp)Matter.Looks(t)); _tryIds.Add(t.Id); }
+            var ar = Around?.Invoke(); if (ar != null) foreach (var a in ar) _tryAt.Add(a);
             _tryTool = p.Thing?.Id ?? 0; _tryT0 = _tick * (double)Xianxia.Sense.Air.SecPerMonth + _now;
         }
         // 成败回写做法（成了加强、记到手多少；砸了减弱）

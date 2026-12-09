@@ -29,6 +29,9 @@ namespace Xianxia.Sense
         public const float TallPlant = 1.5f;    // 比这高的植物挡视线
 
         public readonly WorldField W; public readonly Shape S;
+        public Func<Body, long> SinceOf;
+        public Func<Body, long> TraceSince;     // 各人上次看过的痕迹编号（没挪窝时只看新留的）；null = 全看        // 各人各自上次感知到哪（有则代替 SinceId）
+        public long SinceId;                    // 只收编号大于此的信号（主循环按片：上一片感知时的 Signals.Last）；0 = 全收
         public readonly float SkyLight; public readonly int Month;
         public readonly (float dx, float dy) WindDir;
         public readonly List<Fire> Fires = new List<Fire>();

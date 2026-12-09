@@ -147,5 +147,31 @@ namespace Xianxia.Life
             Lit[i] += took - E; Nut[i] += NutK * E;
             return E;
         }
+
+        // ---------- 摘（4a）：人用手把草木的种子 / 果 / 块根拉下来 ----------
+        public static readonly int[] Picked = { Species.Grain, Species.Tuber, Species.Fruit };
+        public const float GrainWater = 0.14f;   // 熟谷粒含水（kg 水 / kg 干）；果、块根按物种 WaterRatio
+        // 格 i 里摘得下的干重 kg
+        public float Ripe(int i) { float s = 0; foreach (int p in Picked) s += Ed[p][i]; return s; }
+        // 摘下 kg 干重（各种按量分摊）成一件东西放在 (fx, fy)：干物从草木转进东西，水从海来（同 Beast.Corpse），灵气随物走
+        public Thing Pick(int i, float kg, int fx, int fy)
+        {
+            float tot = Ripe(i); kg = Math.Min(kg, tot);
+            if (kg <= 1e-6f || _f.Matter == null) return null;
+            float fi = 0, su = 0, pr = 0, wa = 0; var q = new float[5];
+            foreach (int p in Picked)
+            {
+                float e = Ed[p][i]; if (e <= 0) continue;
+                var sp = Sp[p]; float take = e * kg / tot, all = Mass[p][i] + e;
+                float qq = all > 0 ? Qi[p][i] * take / all : 0; Qi[p][i] -= qq; q[sp.Elem] += qq;
+                Ed[p][i] -= take;
+                fi += take * sp.EdFiber; pr += take * sp.EdProtein; su += take * (1 - sp.EdFiber - sp.EdProtein);
+                wa += take * (p == Species.Grain ? GrainWater : sp.WaterRatio);
+            }
+            var t = _f.Matter.Make(fx, fy, (Comp.Fiber, fi), (Comp.Sugar, su), (Comp.Protein, pr), (Comp.Water, wa));
+            W.Sea -= wa / 1000;
+            for (int e = 0; e < 5; e++) t.Qi[e] += q[e];
+            return t;
+        }
     }
 }

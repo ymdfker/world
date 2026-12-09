@@ -55,7 +55,7 @@ namespace Xianxia.Volition
         public Lot LotOf(int id, int looks) { var t = Find(id); return t != null ? LotOf(t) : new Lot { Kg = 0.5f * Edible((Comp)looks), Keep = 1, Pro = B.Species < 0 && looks == (int)Comp.Protein ? 0.5f : 0, Id = id }; }
 
         // 本体感：身上能吃的
-        public List<Lot> MyStock() { var l = new List<Lot>(); foreach (var t in Held()) { var x = LotOf(t); if (x.Kg > 0) l.Add(x); } return l; }
+        public List<Lot> MyStock() { var l = new List<Lot>(); foreach (var t in Held()) { if (t.Worn) continue; var x = LotOf(t); if (x.Kg > 0) l.Add(x); } return l; }
         // 记得的某人身上的东西
         public List<Lot> StockOf(int who)
         {

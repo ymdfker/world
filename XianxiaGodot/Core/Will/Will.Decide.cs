@@ -17,13 +17,14 @@ namespace Xianxia.Volition
         public float Current, CurThreat;       // 手上方案的分、其中的威胁项
         public readonly List<(int who, Offer o)> Heard = new List<(int, Offer)>();   // 听到对我说的提议
         public const double FightSec = 30;
+        public Func<IEnumerable<string>> Around;   // 周围状态（"旁:干" 等），由驱动按所处给；记做法的在场条件用
         public bool Fighting(double now) => Fight >= 0 && now - Fight < FightSec;
         public bool Due(double now) => B.Queue.Count == 0 || Rethink || now - Started >= P.Review || Fighting(now);
 
         // 感知：记下；要紧的、冲我来的就重想
         public void Look(List<Percept> ps, double now, long tick)
         {
-            M.Take(ps, Mx, My, (int)B.Age, tick, null, tick * (double)Air.SecPerMonth + now);
+            M.Take(ps, Mx, My, (int)B.Age, tick, Around?.Invoke(), tick * (double)Air.SecPerMonth + now);
             if (M.Peak >= P.Interrupt) Rethink = true;
             foreach (var p in ps)
             {
@@ -79,6 +80,7 @@ namespace Xianxia.Volition
                     if (!FoodOutcome(r.Outcome) && (done ??= new HashSet<string>()).Add(r.Outcome))
                         ps.AddRange(Chain.Plans(this, new Goal(r.Outcome), 1, 2, tick));
             }
+            if (B.Species < 0) ps.AddRange(Chain.Drinks(this, v, tick));
             ps.AddRange(Threats(now, tick));
             if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
             if (B.Species < 0) { ps.AddRange(Feeds(tick)); var cry = Cry(tick); if (cry != null) ps.Add(cry); }

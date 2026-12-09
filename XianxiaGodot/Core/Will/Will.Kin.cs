@@ -50,7 +50,7 @@ namespace Xianxia.Volition
             Prep(tick);
             bool milk = BodyRules.Lactating(B, tick) && B.Milked < BodyRules.MilkMax;
             List<(Thing t, Lot l)> food = null;
-            foreach (var t in Held()) { var l = LotOf(t); if (l.Kg > 1e-3f) (food ??= new List<(Thing, Lot)>()).Add((t, l)); }
+            foreach (var t in Held()) { if (t.Worn) continue; var l = LotOf(t); if (l.Kg > 1e-3f) (food ??= new List<(Thing, Lot)>()).Add((t, l)); }
             if (!milk && food == null) return ps;
             foreach (var (k, r) in KinNear(tick))
             {

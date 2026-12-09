@@ -10,7 +10,8 @@ namespace Xianxia.Act
     {
         public const float BleedK = 0.09f;      // 出血率 kg/s 每 kg 切口组织（一刀约失 0.2 kg）
         public const float BruiseJ = 200;       // 每 200 J 落到实处 = 1 份挫伤
-        public const float BoneN = 3000;        // 骨折峰值力 N（长骨约 3–4 kN）
+        public const float BoneN = 3000;
+        public const float BruiseDie = 50;      // 60 kg 身体挨满 50 份挫伤（≈ 10 kJ 落到实处）致死        // 骨折峰值力 N（长骨约 3–4 kN）
         static readonly Thing Flesh = MakeFlesh();
         static Thing MakeFlesh() { var t = new Thing { Block = 1 }; t.C[(int)Comp.Protein] = 0.25f; t.C[(int)Comp.Fat] = 0.05f; t.C[0] = 0.7f; return t; }
 
@@ -27,6 +28,7 @@ namespace Xianxia.Act
             if (pr > sig) { float kg = CutK * E * (1 - sig / pr) * aim; target.Wound += kg; target.Bleed += BleedK * kg; }
             else target.Bruise += E * aim / BruiseJ;
             if (n * ImpactK > BoneN) target.Bruise += 1;
+            if (target.Bruise >= BruiseDie * target.Mass / 60) target.Doom ??= "beaten";   // 钝伤积到致死（4a：空手打不出血也打得死）
         }
     }
 }

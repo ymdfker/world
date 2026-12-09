@@ -45,11 +45,17 @@ namespace Xianxia.Act
             float d = Dist(b, x, y); return d <= 0 ? 0 : v <= 0 ? double.PositiveInfinity : d / v;
         }
 
+        // 背着 load kg 走到 (x, y) 要几秒（决策估方案用：身上的东西决策自己看得到；超过背得动的 = 无穷）
+        public static double WalkSecFor(B b, float load, float x, float y)
+        {
+            float v = WalkV * Matter.SpeedFactor(load, Matter.CarryPerStrength * Stamina.Fmax(b) / Stamina.F0);
+            float d = Dist(b, x, y); return d <= 0 ? 0 : v <= 0 ? double.PositiveInfinity : d / v;
+        }
         // 轮到 a 开始做时（t0）：状态先变（如睡下）；走按当下负重、力气定耗时
         public static void Begin(Clock c, B b, Act a, double t0)
         {
             if (a.Verb == Verb.Sleep) b.Asleep = true;
-            if (a.Verb == Verb.Walk) a.Sec = WalkSec(b, c, a.X, a.Y);
+            if (a.Verb == Verb.Walk) { a.Sec = WalkSec(b, c, a.X, a.Y); if (double.IsInfinity(a.Sec)) { a.Sec = 0; a.X = b.X; a.Y = b.Y; } }   // 背不动（负重过力气）：原地不动，这一步作罢
         }
 
         // 从 t0 起做 n 件相同的 a（已是队首），出队，返回实际用了多少秒
@@ -83,6 +89,7 @@ namespace Xianxia.Act
                     break;
                 case Verb.Take: case Verb.Put: case Verb.Give: case Verb.Place:
                     if (a.Target == null) break;
+                    if (a.Verb == Verb.Take && a.Target.At == Where.Body && a.Target.Holder == b.Id) break;   // 已在自己身上：拿不拿一样（穿着的不脱）
                     J = a.Target.Mass * G * Lift;
                     int from = a.Target.Holder; a.Target.Worn = false;   // 换手、放下即脱
                     if (a.Verb == Verb.Take) { a.Target.At = Where.Body; a.Target.Holder = b.Id; a.Target.Stowed = false; }
@@ -136,6 +143,7 @@ namespace Xianxia.Act
         {
             var w = c.W;
             if (a.Verb == Verb.Dig) { Work.Dig(b, a.Tool, a.Fx, a.Fy, a.Push.N, sec, w, c, loud); return sec; }
+            if (a.Push.Mode == Mode.Pull && a.Other == null && a.Target == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); Work.Pick(b, sec, w, c, loud); return sec; }   // 拉草木：摘
             if (a.Target == null && a.Other == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); return sec; }
             switch (a.Push.Mode)
             {

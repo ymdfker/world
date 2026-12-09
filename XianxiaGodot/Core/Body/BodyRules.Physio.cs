@@ -1,6 +1,7 @@
 // 身体规则 · 秒级生理：体温（产热、散热、衣、屋、火、汗、抖）、失水与喝、出血。
 //   只在 Stamina.Work 里推进（一切时间都经它）；环境由 Clock 用 EnvOf 算好放 Body.Env。每小步发抖/出汗定住，其余线性 → 指数精确解
 using System;
+using System.Collections.Generic;
 using Xianxia.Rules;
 
 namespace Xianxia.Body
@@ -36,6 +37,37 @@ namespace Xianxia.Body
             return Math.Max(0, P) / (4 * MathF.PI * d * d) * FaceArea;
         }
 
+        // 一次推进里共用的东西索引：持有者 → 穿着的，烧着的（免得每个身体每次都扫全部东西）
+        public sealed class EnvIndex
+        {
+            public readonly Dictionary<int, List<Thing>> Worn = new Dictionary<int, List<Thing>>(); public readonly List<Thing> Fires = new List<Thing>();
+            public EnvIndex(WorldField w)
+            {
+                if (w?.Matter == null) return;
+                foreach (var t in w.Matter.All)
+                {
+                    if (t.At == Where.Body && t.Holder != 0) { if (t.Worn) { if (!Worn.TryGetValue(t.Holder, out var l)) Worn[t.Holder] = l = new List<Thing>(); l.Add(t); } }
+                    else if (t.Burning) Fires.Add(t);
+                }
+            }
+        }
+        public static Env EnvOf(Body b, WorldField w, EnvIndex ix)
+        {
+            if (ix == null) return EnvOf(b, w);
+            var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
+            if (!e.On) return e;
+            int big = b.Cell, mo = w.Month;
+            int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
+            int room = w.Shape != null ? w.Shape.RoomAt(fx, fy) : 0;
+            float rt = room > 0 ? w.Shape.RoomTemp(room) : float.NaN;
+            e.Ta = !float.IsNaN(rt) ? rt : w.Climate.Temp(big, mo, w.Anomaly != null ? w.Anomaly[big] : 0);
+            e.Wind = room > 0 ? 0.1f : WindBase * w.Climate.WindSpeed(big, mo);
+            float A = Area(b.Mass), mx = Mx(b), my = My(b);
+            if (ix.Worn.TryGetValue(b.Id, out var wl)) foreach (var t in wl) if (t.Worn && t.Holder == b.Id && t.At == Where.Body) e.Rclo += Insul(t, A);
+            foreach (var t in ix.Fires) if (t.Burning) { var (x, y) = w.Matter.Pos(t); e.Fire += Radiant(t, MathF.Sqrt((x - mx) * (x - mx) + (y - my) * (y - my)), e.Ta); }
+            e.Water = w.Water != null && w.Water.Surf[big] >= RiverM3;
+            return e;
+        }
         public static Env EnvOf(Body b, WorldField w)
         {
             var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
@@ -59,6 +91,11 @@ namespace Xianxia.Body
         // 推进 dt 秒；P = 机械功率 W（做功热 = P·(1/η − 1)，即 75 %）
         public static void Physio(Body b, float P, double dt)
         {
+            if (b.Species >= 0 && b.Alive && b.Bleed > 0 && dt > 0)
+            {   // 动物不算体温、失水（另有物种代谢），出血与失血致死同人（4a：被打的兽才会死）
+                for (double left = dt; left > 0 && b.Doom == null && b.Bleed > 0; left -= Step) { BleedFor(b, (float)Math.Min(Step, left)); if (b.Bled >= BleedDie * BloodVol(b)) b.Doom = "bleed"; }
+                return;
+            }
             if (!b.Env.On || !b.Alive || b.Species >= 0 || dt <= 0) return;
             var e = b.Env; float M = b.Mass, C = BodyCp * M, basal = BasalW * M;
             float G = Area(M) / (Rtissue + e.Rclo + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));   // W/K；表面换热 h = 辐射≈4.7 + 自然对流 3 + 强迫 8.3√v
@@ -104,6 +141,11 @@ namespace Xianxia.Body
             if (b.BloodOut <= 1e-5f || w?.Matter == null) return;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
             w.Matter.Make(fx, fy, (Comp.Water, 0.8f * b.BloodOut), (Comp.Protein, 0.2f * b.BloodOut));   // 流出的血落在地上
+            if (b.Species >= 0)
+            {   // 动物的身量按干重记、水随海（同 Beast.Corpse）：流出的血的干物从身量扣，水从海来
+                b.Mass = Math.Max(0, b.Mass - 0.2f * b.BloodOut / Xianxia.Life.Species.All[b.Species].DryFrac);
+                if (w.Water != null) w.Water.Sea -= 0.8f * b.BloodOut / 1000;
+            }
             b.BledOut += b.BloodOut; b.BloodOut = 0;
         }
         // 每月：切口、挫伤愈合，回血（血浆几天、红细胞四到六周）；蛋白缺则慢

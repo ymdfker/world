@@ -57,12 +57,14 @@ namespace Xianxia.Volition
                     if (!Want(w, g, (Comp)c)) continue;
                     var t = w.Find(f.Id);
                     int holder = w.HoldsId(f.Id) ? w.B.Id : m.Get(Subject.Thing, f.Id, "Holder")?.Value is int hv ? hv : 0;
-                    if (holder == w.B.Id) continue;                                    // 已在身上
+                    if (holder == w.B.Id || t != null && t.Worn && t.Holder == w.B.Id) continue;   // 已在身上（穿着的衣也是）
                     var lot = w.LotOf(f.Id, c);
                     if (holder == 0) all.Add(Take(w, t, f, p, lot, g));
                     else if (w.Body(holder) != null) (held ??= new List<(Thing, Fact, int, float, Lot)>()).Add((t, f, holder, p, lot));
 
                 }
+                else if (f.Of == Subject.Cell && g.Food && w.B.Species < 0 && w.Edible((Comp)c) > 0)
+                { var pk = Pick(w, f, p); if (pk != null) all.Add(pk); }
                 else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && w.Edible((Comp)c) > 0)
                 { var h = Hunt(w, f, p, (Comp)c); if (h != null) all.Add(h); }
             }
@@ -94,8 +96,16 @@ namespace Xianxia.Volition
                     }
                     all.Add(mk);
                 }
-            all.Sort((a, b) => Near(b).CompareTo(Near(a)));
-            if (all.Count > cands) all.RemoveRange(cands, all.Count - cands);
+            if (g.Food) all.Sort((a, b) => NearKg(b).CompareTo(NearKg(a)));   // 找吃的：先算「近 × 把握 × 到手多少」大的（一滴血不该挤掉一片能摘的地）
+            else all.Sort((a, b) => Near(b).CompareTo(Near(a)));
+            if (all.Count > cands)
+            {   // 截到 cands：各类来源（地上拿、摘、打、夺/提议、做法、啃）轮流各取最好的，免得一类挤掉别类（算力分配，不是取舍）
+                var by = new Dictionary<int, Queue<Plan>>(); var order = new List<int>();
+                foreach (var p in all) { int k = Kind(p); if (!by.TryGetValue(k, out var q)) { by[k] = q = new Queue<Plan>(); order.Add(k); } q.Enqueue(p); }
+                var pick = new List<Plan>(cands);
+                while (pick.Count < cands) foreach (int k in order) if (pick.Count < cands && by[k].Count > 0) pick.Add(by[k].Dequeue());
+                all.Clear(); all.AddRange(pick);
+            }
             return all;
         }
         // 动物：够得着范围里自己吃的小生物（闻得见、看得见，同本体感的范围），原地吃；到手量按同一饱和式估
@@ -129,6 +139,13 @@ namespace Xianxia.Volition
             return true;
         }
         static float Near(Plan p) => p.P / (1 + (float)p.Sec / 3600);
+        static int Kind(Plan p)
+        {
+            if (p.Recipe != null) return 4; if (p.Kill) return 2; if (p.Other != 0) return 3;
+            foreach (var a in p.Acts) { if (a.Verb == Verb.Take) return 0; if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull) return 1; if (a.Verb == Verb.Eat) return 5; }
+            return 6;
+        }
+        static float NearKg(Plan p) => Near(p) * Math.Max(p.Get.Kg, p.Recipe != null ? 0.5f : 0);
         static bool Want(Will w, Goal g, Comp c) => g.Food ? w.Edible(c) > 0 : g.Want == "持:" + c;
 
         // 走到 (mx, my) 米处（够得着就不走）
@@ -136,13 +153,26 @@ namespace Xianxia.Volition
         {
             float d = Will.Dist(w.Mx, w.My, mx, my);
             if (d <= 1) return;
-            p.Add(Verbs.Walk(w.B, mx / WorldField.CellMeters, my / WorldField.CellMeters));
+            float load = 0; foreach (var t in w.Held()) load += t.Mass;   // 背着身上的走
+            float cap = Matter.CarryPerStrength * Stamina.Fmax(w.B) / Stamina.F0;
+            if (load > cap)
+            {   // 背不动：先放下（每 kg 能吃的最少的先放；穿着的不放），放到背得动为止；放下的还在地上、记得在哪
+                var hs = new List<Thing>(); foreach (var t in w.Held()) if (!t.Worn) hs.Add(t);
+                hs.Sort((a, b) => (a.Digestible / Math.Max(1e-4f, a.Mass)).CompareTo(b.Digestible / Math.Max(1e-4f, b.Mass)));
+                foreach (var t in hs) { if (load <= cap) break; p.Add(new A { Verb = Verb.Put, Target = t, Sec = Verbs.HandSec }); load -= t.Mass; }
+            }
+            p.Add(new A { Verb = Verb.Walk, X = mx / WorldField.CellMeters, Y = my / WorldField.CellMeters, Sec = Verbs.WalkSecFor(w.B, load, mx / WorldField.CellMeters, my / WorldField.CellMeters) });
             p.Joules += Verbs.WalkJ * w.B.Mass * d;
+        }
+        static double EatSec(Thing t, float room)
+        {
+            if (t == null || t.Mass <= 0) return 600; float d = t.Dry / t.Mass; float kg = d > 0 ? Math.Min(t.Mass, room / d) : t.Mass;
+            return kg * (Verbs.SwallowSecPerKg * (1 - d) + Verbs.ChewSecPerKgDry * d);
         }
         static double EatSec(Thing t) { if (t == null || t.Mass <= 0) return 600; float d = t.Dry / t.Mass; return t.Mass * (Verbs.SwallowSecPerKg * (1 - d) + Verbs.ChewSecPerKgDry * d); }
         static void TakeEat(Will w, Plan p, Thing t, Goal g)
         {
-            if (g.Food && w.B.Species < 0) p.Add(new A { Verb = Verb.Eat, Target = t, Sec = EatSec(t) });
+            if (g.Food && w.B.Species < 0) p.Add(new A { Verb = Verb.Eat, Target = t, Sec = EatSec(t, Xianxia.Body.BodyRules.GutRoom(w.B)) });   // 吃到胃装满为止
         }
 
         // 地上的：走去、拿、（食物）吃
@@ -183,6 +213,44 @@ namespace Xianxia.Volition
             pl.P = p * Others.Win(mine, his.F) * 10 / (10 + d);
             pl.Get = new Lot { Kg = Others.MassOf(w, f.Id) * 0.5f * w.Edible(c), Keep = 1, Id = 0 };
             return pl;
+        }
+        // 草木（4a）：走到记得有吃的那格、拉（摘）一阵；到手按记得的量与手摘的快慢（吃在月末，同搭架「吃身上的」）
+        public const double PickSec = 1800; public const float PickN = 16;
+        static Plan Pick(Will w, Fact f, float p)
+        {
+            float ripe = w.M.Get(Subject.Cell, f.Id, "Ripe")?.Value is float r ? r : 0; if (ripe < Perception.RipeSeen) return null;
+            var pl = new Plan { From = f, P = p };
+            WalkTo(w, pl, (f.Id % WorldField.GW + 0.5f) * WorldField.CellMeters, (f.Id / WorldField.GW + 0.5f) * WorldField.CellMeters);
+            pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = PickSec });
+            pl.Joules += PickN * Stamina.VIso * (float)PickSec;
+            float kg = Math.Min(ripe, (float)(Work.PickDry * PickSec));
+            pl.Get = new Lot { Kg = kg * w.Edible(Comp.Sugar), Keep = w.KeepOfComp(Comp.Sugar), Pro = 0.05f * kg };
+            return pl;
+        }
+        // 喝（4a）：渴了走到记得的水边（或脚下就是）喝够；值 = 喝前喝后的风险率之差（同 Vital.Now 的渴）
+        public const int DrinkCands = 3;
+        public static List<Plan> Drinks(Will w, Vital v, long tick)
+        {
+            var ps = new List<Plan>(); var b = w.B;
+            float need = b.WaterLack + Xianxia.Body.BodyRules.DrinkSlack * b.Mass; if (b.WaterLack <= 0) return ps;
+            var after = v; after.Wl = 0; float gain = Vital.Haz(v, w.P.Horizon) - Vital.Haz(after, w.P.Horizon);
+            double sec = need * Verbs.SwallowSecPerKg;
+            if (b.Env.Water) { var h = new Plan { Gain = gain }; h.Add(new A { Verb = Verb.Drink, Sec = sec }); ps.Add(h); return ps; }
+            var near = new List<(Fact f, float d)>();
+            foreach (var f in w.M.With("Water"))
+            {
+                if (f.Of != Subject.Cell || !(f.Value is bool on) || !on) continue;
+                near.Add((f, Will.Dist(w.Mx, w.My, f.X, f.Y)));
+            }
+            near.Sort((x, y) => x.d.CompareTo(y.d));
+            for (int i = 0; i < near.Count && i < DrinkCands; i++)
+            {
+                var f = near[i].f; float p = Math.Min(1, w.M.Cur(f, tick)) * w.M.Belief(f);
+                var pl = new Plan { From = f, P = p, Gain = p * gain };
+                WalkTo(w, pl, f.X, f.Y);
+                pl.Add(new A { Verb = Verb.Drink, Sec = sec }); ps.Add(pl);
+            }
+            return ps;
         }
         // 做法：子方案依次接上，再照做法用力；把握 = 子方案之积 × 成数 × 记得多牢
         static Plan Make(Will w, Recipe r, List<Plan> sub, int depth, long tick)

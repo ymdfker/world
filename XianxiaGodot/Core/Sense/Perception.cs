@@ -54,7 +54,8 @@ namespace Xianxia.Sense
                     float c = SeeBody(sc, me, b, out float lv); if (c < 1) continue;
                     var g = Organs.GradeOf(c);
                     into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = c, Grade = g, Body = true,
-                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Mass = g >= Grade.Kind ? b.Mass : 0, Who = g >= Grade.Who ? b.Id : 0 });
+                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Mass = g >= Grade.Kind ? b.Mass : 0, Who = g >= Grade.Who ? b.Id : 0,
+                        Looks = g >= Grade.Kind && b.Species >= 0 ? FleshLooks : -1 });   // 设计待定：同类不当肉看（4a 不给，否则真循环里人打婴孩吃，见进度记录）   // 看得出是哪类，也就看得出是一身皮肉
                     // 手里拿着的东西：与身体同一条视线，清晰度按大小比
                     if (sc.InHand.TryGetValue(b.Id, out var held))
                         foreach (var t in held)
@@ -75,11 +76,12 @@ namespace Xianxia.Sense
                     into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = fx, Y = fy, Clarity = c, Grade = g, What = State(new Change { Of = Subject.Thing, Id = f.T.Id, Prop = "Burning", To = true }, g), Looks = g >= Grade.Kind ? Matter.Looks(f.T) : -1 });
                 }
                 if (sc.S != null) SeeTraces(sc, me, eye, mx, my, mz, into);
+                if (me.Species < 0) SeeLand(sc, me, eye, mx, my, into);
             }
 
             // ---------- 信号：声、看得见的变化、灵气扰动 ----------
             float reach = Math.Max(Math.Max(1200, eye * sc.MaxLight * 2), QiRules.ShenshiMaxRange);
-            var sigs = new List<Signal>(); w.Signals.Near(mx, my, reach, sigs);
+            var sigs = new List<Signal>(); w.Signals.Near(mx, my, reach, sigs, sc.SinceOf != null ? sc.SinceOf(me) : sc.SinceId);   // 信号是瞬时的：只收上次感知之后发出的
             foreach (var s in sigs)
             {
                 if (Mine(s, me))
@@ -163,6 +165,29 @@ namespace Xianxia.Sense
                         into.Add(Self(t, mx, my, me, new Change { Of = Subject.Thing, Id = th.Id, Prop = "Holder", To = me.Id }, me.Id, Matter.Looks(th)));
             if (me.Asleep && hurt >= Organs.PainFloor) me.Asleep = false;   // 痛醒
         }
+        // ---------- 看地（4a）：近处大格的可吃草木（摘得下的种子 / 果 / 块根）与地表水 ----------
+        public const int LandR = 5;              // 看几格内的地（大格）
+        public const float RipeSeen = 0.2f;      // 一格摘得下这么多干重 kg 才看得出「有吃的」
+        public const float PatchSize = 2;        // 一丛草木 / 一片水看起来的大小（m）
+        public static readonly int FleshLooks = (int)Comp.Protein;   // 皮肉主成分
+        static void SeeLand(Scene sc, Body me, float eye, float mx, float my, List<Percept> into)
+        {
+            var w = sc.W; var L = w.Biota; int cx = (int)me.X, cy = (int)me.Y; float cm = WorldField.CellMeters;
+            for (int y = cy - LandR; y <= cy + LandR; y++)
+                for (int x = cx - LandR; x <= cx + LandR; x++)
+                {
+                    if (!WorldField.InMap(x, y)) continue;
+                    int i = WorldField.Idx(x, y); bool here = x == cx && y == cy;
+                    float px = (x + 0.5f) * cm, py = (y + 0.5f) * cm, d = Math.Max(cm / 2, Dist(mx, my, px, py));
+                    float c = eye * sc.LightAt(px, py) * PatchSize / d; if (c < 1 && !here) continue;
+                    c = Math.Max(c, 1); var g = Organs.GradeOf(c);
+                    float ripe = L != null ? L.Ripe(i) : 0;
+                    if (ripe >= RipeSeen || here)
+                        into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Ripe", To = ripe >= RipeSeen ? ripe : 0f }, Looks = ripe >= RipeSeen ? (int)Comp.Sugar : -1 });
+                    if (w.Water != null && w.Water.Surf[i] >= BodyRules.RiverM3)
+                        into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Water", To = true } });
+                }
+        }
         static bool Mine(Signal s, Body me)
         {
             if (me.Id == 0) return false;
@@ -195,6 +220,7 @@ namespace Xianxia.Sense
 
         static void SeeTraces(Scene sc, Body me, float eye, float mx, float my, float mz, List<Percept> into)
         {
+            long since = sc.TraceSince != null ? sc.TraceSince(me) : 0;
             float r = eye * sc.MaxLight * Traces.MaxSize;
             if (sc.S.Traces.Count == 0) return;
             if (sc.S.Traces.Count < (2 * r / WorldField.CellMeters + 1) * (2 * r / WorldField.CellMeters + 1))
@@ -203,7 +229,7 @@ namespace Xianxia.Sense
                 {
                     float cx = (kv.Key % WorldField.GW + 0.5f) * WorldField.CellMeters, cy = (kv.Key / WorldField.GW + 0.5f) * WorldField.CellMeters;
                     if (Math.Abs(cx - mx) > r + 10 || Math.Abs(cy - my) > r + 10) continue;
-                    SeeTraceList(sc, eye, mx, my, mz, kv.Value, into);
+                    SeeTraceList(sc, eye, mx, my, mz, kv.Value, into, since);
                 }
                 return;
             }
@@ -212,13 +238,14 @@ namespace Xianxia.Sense
             for (int by = by0; by <= by1; by++)
                 for (int bx = bx0; bx <= bx1; bx++)
                 {
-                    if (sc.S.Traces.TryGetValue(WorldField.Idx(bx, by), out var l)) SeeTraceList(sc, eye, mx, my, mz, l, into);
+                    if (sc.S.Traces.TryGetValue(WorldField.Idx(bx, by), out var l)) SeeTraceList(sc, eye, mx, my, mz, l, into, since);
                 }
         }
-        static void SeeTraceList(Scene sc, float eye, float mx, float my, float mz, List<Trace> l, List<Percept> into)
+        static void SeeTraceList(Scene sc, float eye, float mx, float my, float mz, List<Trace> l, List<Percept> into, long since = 0)
         {
                     foreach (var t in l)
                     {
+                        if (t.Seq <= since) continue;   // 上回已看过（主循环按人给）
                         float tx = t.Fx + 0.5f, ty = t.Fy + 0.5f, d = Math.Max(0.5f, Dist(mx, my, tx, ty));
                         float c = eye * sc.LightAt(tx, ty) * t.Size * Math.Min(1, t.Depth / TraceDepthSeen) / d; if (c < 1) continue;
                         var p = sc.Path(mx, my, mz, tx, ty, sc.Ground(tx, ty) + 0.05f); if (p.Ground || p.Walls > 0) continue;

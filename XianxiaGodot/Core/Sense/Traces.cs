@@ -13,6 +13,7 @@ namespace Xianxia.Sense
     public sealed class Trace
     {
         public int Fx, Fy; public Stuff Is;
+        public long Seq;             // 留下的先后编号（感知按此只收新的）
         public float Depth;          // 米
         public float Size;           // 看得见的大小（米）
         public int Src;              // 留下它的身体（脚印、血）；0 = 不是身体
@@ -28,6 +29,7 @@ namespace Xianxia.Sense
         public const float GrowK = 2e-4f;      // 每 kg/格 新长的干物质盖掉的深浅（米）
         public const float TrampleK = 0.005f;  // 再踩一脚磨掉的深浅（米）
         public const float PrintK = 0.02f;
+        static long _seq; public static long LastSeq => System.Threading.Interlocked.Read(ref _seq);
         public static float MaxSize = 1;       // 世上最大的痕迹（米），定找痕迹的范围；留痕时更新     // 60 kg 的身体在土上踩出的深浅（米）
 
         public static void Leave(Shape s, Trace t)
@@ -35,6 +37,7 @@ namespace Xianxia.Sense
             if (s == null || t.Depth <= 0 || !Shape.InFine(t.Fx, t.Fy)) return;
             int big = Shape.BigOf(t.Fx, t.Fy);
             if (t.Size > MaxSize) MaxSize = t.Size;
+            t.Seq = System.Threading.Interlocked.Increment(ref _seq);
             lock (s.Traces)
             {
                 if (!s.Traces.TryGetValue(big, out var l)) s.Traces[big] = l = new List<Trace>();

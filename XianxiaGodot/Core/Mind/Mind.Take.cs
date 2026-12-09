@@ -42,6 +42,7 @@ namespace Xianxia.Cognition
                         if (p.Mass > 0) Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Mass", Value = p.Mass, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     }
                     if (p.Age >= 0) Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Age", Value = p.Age, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                    if (p.Looks >= 0 && p.Who != Me) Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Looks", Value = p.Looks, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     continue;
                 }
                 if (p.Said != null && p.Who != 0 && Heard(p.SaidId, p.SaidTick))
@@ -55,6 +56,7 @@ namespace Xianxia.Cognition
                 if (p.By == Channel.Self && c.From == null && old != null && !Same(old.Value, c.To)) c = new Change { Of = c.Of, Id = c.Id, Prop = c.Prop, From = old.Value, To = c.To };
                 bool changed = c.From != null || old == null || !Same(old.Value, c.To);
                 Note(new Fact { Of = c.Of, Id = c.Id, Prop = c.Prop, From = c.From, Value = c.To, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                if (c.Of == Subject.Cell && c.Prop == "Ripe") { var lk = new Key(Subject.Cell, c.Id, "Looks"); if (p.Looks >= 0) Note(new Fact { Of = Subject.Cell, Id = c.Id, Prop = "Looks", Value = p.Looks, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick); else Drop(lk); }
                 if (p.Looks >= 0 && c.Of == Subject.Thing) Note(new Fact { Of = Subject.Thing, Id = c.Id, Prop = "Looks", Value = p.Looks, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                 if (p.By == Channel.Self && c.Of == Subject.Body) continue;   // 身体状态不是动作，也不是谁对谁做了什么（那由看见 / 听见的那份定）
                 if (c.Of == Subject.Thing && c.Prop == "Holder")

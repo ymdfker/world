@@ -63,6 +63,28 @@ namespace Xianxia.Act
             return true;
         }
 
+        // 摘（4a）：拉、没有对手也没有拿着的东西 = 拉所在格的草木，把种子 / 果 / 块根拉下来到手。
+        //   手摘的快慢：PickDry kg 干重 / s（野生谷、坚果、块根的采集回报约 1–3 kg/h），准头打折；摘下的并进手上同样刚摘的一件
+        public const float PickDry = 2f / 3600;
+        public static float Pick(B b, double sec, WorldField w, Clock c, int loud = 1)
+        {
+            var L = w?.Biota; if (L == null || !b.Alive) return 0;
+            int big = b.Cell; double now = c?.Now ?? 0;
+            float kg = (float)(PickDry * sec) * Stamina.Aim(b, Skill.Of(b, null, Mode.Pull, null, now));
+            Skill.Use(b, null, Mode.Pull, null, 1, now);
+            int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
+            var t = L.Pick(big, kg, fx, fy); if (t == null) return 0;
+            float got = t.Dry;
+            t.At = Where.Body; t.Holder = b.Id; t.Stowed = false;
+            Thing into = null;
+            foreach (var o in w.Matter.All)
+                if (o != t && o.At == Where.Body && o.Holder == b.Id && o.Cook == 0 && Matter.Looks(o) == Matter.Looks(t) && Math.Abs(o.Moisture - t.Moisture) < 0.05f && o.Burning == t.Burning) { into = o; break; }
+            if (into != null && w.Matter.Merge(into, t)) { w.Matter.Remove(t); t = into; }
+            c?.Dirty.Add(b.Id);
+            if (loud > 0) BodyRules.Emit(b, w, new Signal { Sound = 25, Show = 0.5f, What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", From = 0, To = b.Id } });
+            return got;
+        }
+
         // 缺口：累计削去够多就断成两段
         static void Notch(WorldField w, Thing t, float kg)
         {

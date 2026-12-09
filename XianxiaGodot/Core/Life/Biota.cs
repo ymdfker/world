@@ -21,7 +21,7 @@ namespace Xianxia.Life
         public const float PhotoK = 15f;                 // 光合：满光、适宜时每格每月固定的干物质 kg（温带草地约 0.5 kg/m²·年）
         public const float Transp = 300f;                // 每 kg 干物质蒸腾的水 kg
         public const float Dormant = 0.1f;               // 植物不长的月份（太冷、太干）维持耗能打折
-        public const float GrowEff = 0.5f;               // 动物多余能量长成身体的比例
+        public const float GrowEff = 0.05f;              // 动物多余能量长成身体（群里新个体）的比例：恒温动物的生产效率（生产 / 同化）只有百分之几（Humphreys 1979：小型哺乳 1–3 %，取 5 %）
         public const float Germ = 0.3f, EdRot = 0.03f, LitRot = 0.08f;   // 春（3 月）发芽比例；种子/果每月烂掉；枯物 20 °C 湿透时每月分解
         public const float AbsorbK = 0.05f, LeakK = 0.05f;               // 灵气：每月吸本格灵气的比例（按未满程度）；每月散回的比例
         public const float SelK = 0.3f, MutK = 0.02f;    // 自然选择漂移；变异 ±2%（按新长出部分占比）
@@ -72,7 +72,7 @@ namespace Xianxia.Life
             {
                 if (_f.Terrain.Height[i] < 0) continue;
                 if (Wet(i)) { Add(Species.Fish, i, 5); continue; }
-                Add(Species.Grass, i, 30); AddSeed(Species.Grain, i, 1); Add(Species.Tuber, i, 2); Add(Species.Shrub, i, 10); Add(Species.Rabbit, i, 0.5f);
+                Add(Species.Grass, i, 30); AddSeed(Species.Grain, i, 1); Add(Species.Tuber, i, 2); Add(Species.Shrub, i, 10); Add(Species.Rabbit, i, 0.05f);   // 兔：野兔约 10 只/公顷 × 1.5 kg ≈ 每格 0.15 kg 活重 = 0.05 kg 干
                 Add(Cl.Temp(i, 7) < 20 ? Species.Pine : Species.Broad, i, 300);
                 if (i % 13 == 0) Add(Species.Fruit, i, 100);
             }

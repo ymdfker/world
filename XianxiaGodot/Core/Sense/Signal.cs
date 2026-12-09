@@ -48,13 +48,21 @@ namespace Xianxia.Sense
         public void Clear() { lock (_b) { _b.Clear(); Count = 0; } }
 
         // 以 (x, y) 为中心、半径 r 米内的桶里的信号（粗筛，调用方再按距离算）
-        public void Near(float x, float y, float r, List<Signal> into)
+        public long Last => System.Threading.Interlocked.Read(ref _next);   // 最近发出的编号
+        public void Near(float x, float y, float r, List<Signal> into) => Near(x, y, r, into, 0);
+        // after：只要编号大于它的（上一次感知之后才发出的）；桶里按发出先后排，二分找起点
+        public void Near(float x, float y, float r, List<Signal> into, long after)
         {
             int x0 = (int)Math.Floor((x - r) / Bucket), x1 = (int)Math.Floor((x + r) / Bucket);
             int y0 = (int)Math.Floor((y - r) / Bucket), y1 = (int)Math.Floor((y + r) / Bucket);
             for (int by = y0; by <= y1; by++)
                 for (int bx = x0; bx <= x1; bx++)
-                    if (_b.TryGetValue(Key(bx, by), out var l)) into.AddRange(l);
+                    if (_b.TryGetValue(Key(bx, by), out var l))
+                    {
+                        int lo = 0, hi = l.Count;
+                        while (lo < hi) { int mid = (lo + hi) / 2; if (l[mid].Id <= after) lo = mid + 1; else hi = mid; }
+                        for (int i = lo; i < l.Count; i++) into.Add(l[i]);
+                    }
         }
         public IEnumerable<Signal> All() { foreach (var l in _b.Values) foreach (var s in l) yield return s; }
     }
