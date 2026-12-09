@@ -213,9 +213,10 @@ public static class LearnTests
                 }
             }
         });
-        T.Case("学习·7 常有饥荒处，看重活命的比例上升", () =>
+        T.Case("学习·7 常有饥荒处：荒月多喂亲人；种法荒时淡、丰时复（天性只按比例起作用，荒年选的是行为与文化）", () =>
         {
-            int up = 0; var log = new List<string>();
+            const int Y = 16;
+            int feedOk = 0, dropOk = 0, backOk = 0; var log = new List<string>();
             for (int s = 0; s < 3; s++)
                 using (var p = new Pop(70 + s))
                 {
@@ -224,13 +225,31 @@ public static class LearnTests
                     for (int g = 0; g < 2; g++)
                         for (int i = 0; i < 30; i++)
                             p.Add(g, 20 + 100 * g + (i % 6) * 1.5f, 20 + (i / 6) * 1.5f, 16 + i % 20, i % 2 == 0, (farm, "持:Sugar", 10), (hone, "Sharp=True", 10));
-                    float w0 = p.Wt(1, 0); p.Years(60);
-                    float plain = p.Wt(0, 0), famine = p.Wt(1, 0);
-                    log.Add($"{w0:F3}→平常 {plain:F3} / 荒处 {famine:F3}");
-                    if (famine > plain) up++;
+                    var fed = new int[2]; var adults = new int[2];   // 荒月（两群同月对照）里喂了人的成人·月
+                    float Farm() { var l = p.Alive.Where(b => p.Group[b.Id] == 1 && b.Age >= 14).Select(b => p.Top(b, "持:Sugar")?.Strength ?? 0f).ToList(); return l.Count == 0 ? 0 : l.Average(); }
+                    var pre = new List<float>(); var post = new List<float>(); var back = new List<float>();
+                    for (int m = 0; m < 12 * Y; m++)
+                    {
+                        if (m % 48 == 44 && m > 0) pre.Add(Farm());                // 荒前（丰了 44 个月）
+                        p.Step();
+                        if (m % 48 >= 44)
+                            foreach (var b in p.Alive.Where(x => x.Age >= 14)) { int g = p.Group[b.Id]; adults[g]++; if (p.Fed.Any(f => f.from == b.Id)) fed[g]++; }
+                        if (m % 48 == 47) post.Add(Farm());                         // 荒完
+                        if (m % 48 == 11 && m > 48) back.Add(Farm());              // 荒后丰了 12 个月
+                    }
+                    float f0 = fed[0] / (float)Math.Max(1, adults[0]), f1 = fed[1] / (float)Math.Max(1, adults[1]);
+                    float postAvg = post.Average(), backAvg = back.Average(), preAvg = pre.Average();
+                    // 5 岁存活：只报不断言（6 种子里方向不定）
+                    string Kid(int g) { var k = p.Bs.All.Where(b => b.MotherId != 0 && p.Group[b.Id] == g && b.BornTick <= p.W.Tick - 60).ToList(); return k.Count == 0 ? "-" : $"{k.Count(b => b.Alive || b.DeathTick - b.BornTick >= 60) / (float)k.Count:F2}"; }
+                    log.Add($"种子{70 + s} 荒月喂人 平常 {f0:P0} / 荒处 {f1:P0}；种法强度 荒前 {preAvg:F1} → 荒完 {postAvg:F1} → 丰一年 {backAvg:F1}；5 岁存活 平常 {Kid(0)} / 荒处 {Kid(1)}");
+                    if (f1 >= f0 + 0.1f) feedOk++;
+                    if (postAvg <= 0.5f * preAvg) dropOk++;
+                    if (backAvg >= 2 * postAvg + 1) backOk++;
                 }
-            Console.WriteLine("      活命权重占比：" + string.Join("；", log));
-            T.True(up >= 2, $"荒处看重活命的更多（{up}/3）");
+            foreach (var l in log) Console.WriteLine("      " + l);
+            T.True(feedOk >= 2, $"荒处荒月喂亲人明显更多（{feedOk}/3）");
+            T.True(dropOk >= 2, $"荒后种法淡下去（{dropOk}/3）");
+            T.True(backOk >= 2, $"丰年种法又学回来（{backOk}/3）");
         });
         T.Case("学习·9 性能：多代模拟上限（200 人 × 50 年，按人·月计）", () =>
         {

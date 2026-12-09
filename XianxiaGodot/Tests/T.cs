@@ -24,6 +24,8 @@ public static class T
             var m = t.GetMethod("Register", BindingFlags.Public | BindingFlags.Static);
             if (m != null && m.GetParameters().Length == 0) { m.Invoke(null, null); _grp++; }
         }
+        // 诊断用例（名字以「诊断」开头）只在带 diag 参数时跑
+        if (System.Array.IndexOf(args, "diag") < 0) _cases.RemoveAll(c => c.name.StartsWith("诊断"));
         string only = System.Array.Find(args, a => a.StartsWith("only="))?.Substring(5);
         if (only != null) _cases.RemoveAll(c => !c.name.Contains(only));
         // shard=k/n：只跑第 k 片的非计时用例（按类分）；timed：只跑计时用例（串行）
