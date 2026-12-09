@@ -16,14 +16,15 @@ public static class MindTests
         get
         {
             if (_w != null) return _w;
-            _w = new WorldField { Seed = 6 }; _w.Init(); BodyRules.Bind(Bs, _w);
+            _w = WorldField.Fresh(6); BodyRules.Bind(Bs, _w);
             for (int y = 55; y <= 65; y++) for (int x = 60; x <= 140; x++) { _w.Terrain.SetHeight(x, y, 100); _w.Terrain.Soil[WorldField.Idx(x, y)] = 1; }
             _w.Hour = 12;
             return _w;
         }
     }
-    static readonly Bodies Bs = new Bodies();
-    static readonly Minds Ms = new Minds();
+    static Bodies Bs = new Bodies();
+    static Minds Ms = new Minds();
+    public static void Reset() { _w = null; Bs = new Bodies(); Ms = new Minds(); }
     static Body At(float mx, float my, float age = 25) => BTH.Person(Bs, mx / 10, my / 10, age, BTH.None(), 0);
     static void Take(Body me, IEnumerable<string> around = null)
         => Ms.Of(me).Take(Perception.Of(new Scene(W, Bs.All), me), BodyRules.Mx(me), BodyRules.My(me), (int)me.Age, W.Tick, around);
@@ -272,13 +273,18 @@ public static class MindTests
                 foreach (var m in ty.GetMembers()) T.True(Clean(m.Name), $"{ty.Name}.{m.Name}");
             }
             T.True(typeof(Percept).GetFields().All(f => f.FieldType != typeof(string)), "感知结果里没有字符串（标签）字段");
+            // 自己造些记忆：两人对视、一人拿着木棍、开口说话，各自感知并记下（不靠前面的测试）
+            var w = W; w.Signals.Clear();
+            var p = At(800.5f, 600.5f); var q = At(803.5f, 600.5f); Stick(q);
+            BodyRules.Speak(q, w, "喂", 80);
+            Take(p); Take(q);
             int n = 0;
             foreach (var m in Ms.All)
             {
                 foreach (var f in m.Facts) { n++; T.True(Clean(f.Prop) && Clean(f.Value as string) && Clean(f.From as string), $"事实 {f.Key}"); }
                 foreach (var r in m.Recipes) T.True(Clean(r.Act) && Clean(r.Outcome) && r.Conds.Keys.All(Clean), $"做法 {r.Key}");
             }
-            T.True(n > 0, "前面的测试留下了记忆");
+            T.True(n > 0, "记下了事实");
             var props = Ms.All.SelectMany(m => m.Facts).Select(f => f.Prop).Distinct().ToList();
             Console.WriteLine($"      记忆里的属性：{string.Join(" ", props)}");
         });

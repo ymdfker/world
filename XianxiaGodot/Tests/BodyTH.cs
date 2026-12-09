@@ -7,7 +7,8 @@ using Xianxia.Body;
 public static class BTH
 {
     static WorldField _w;
-    public static WorldField W { get { if (_w == null) { _w = new WorldField { Seed = 5 }; _w.Init(); } return _w; } }
+    public static WorldField W => _w ??= WorldField.Fresh(5);
+    public static void Reset() => _w = null;   // 每例前（T）：下回要时从开天快照读一份全新的
     // 动物吃一口：排一个「吃」动作照做（吃只有这条路）
     public static float Graze(Body b, Xianxia.Life.Biota L, int prey)
     {

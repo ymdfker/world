@@ -10,7 +10,8 @@ using Xianxia.Body;
 public static class BiotaTests
 {
     static WorldField _w;
-    static WorldField W { get { if (_w == null) { _w = new WorldField { Seed = 6 }; _w.Init(); } return _w; } }
+    static WorldField W => _w ??= WorldField.Fresh(6);
+    public static void Reset() => _w = null;
     static Biota Fresh() { W.Biota = new Biota(W); return W.Biota; }
     static int N => WorldField.GW * WorldField.GH;
     static long Live()   // 压实后真正活着的堆（GetTotalMemory 含没回收的垃圾和大对象堆碎片）

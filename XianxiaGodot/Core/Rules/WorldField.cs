@@ -77,20 +77,45 @@ namespace Xianxia.Rules
         {
             Rng = new Mulberry32(Seed); Tick = 0;
             int n = GW * GH;
-            if (cachePath != null)
-            {
-                Terrain = new Land(Seed); Climate = new Climate(Seed, Terrain); Water = new Water(Terrain, Climate);
-                for (int e = 0; e < 5; e++) { Field[e] = new float[n]; Under[e] = new float[n]; Aff[e] = new float[n]; }
-                if (WorldCache.TryLoad(this, cachePath))
-                {
-                    Water.AnomalyField = Anomaly;
-                    InitActive(); SetAllActive(true);
-                    BuildVeins(); PlaceTowns();
-                    AttachShape();
-                    LoadedFromCache = true;
-                    return;
-                }
-            }
+            if (cachePath != null && FromSaved(() => WorldCache.TryLoad(this, cachePath))) return;
+            Generate();
+            if (cachePath != null) { try { WorldCache.Save(this, cachePath); } catch (Exception) { } }
+            Finish();
+        }
+
+        // 先 new 好开天的几个对象，让 load 往里读；读成了就补完派生部分
+        bool FromSaved(Func<bool> load)
+        {
+            int n = GW * GH;
+            Terrain = new Land(Seed); Climate = new Climate(Seed, Terrain); Water = new Water(Terrain, Climate);
+            for (int e = 0; e < 5; e++) { Field[e] = new float[n]; Under[e] = new float[n]; Aff[e] = new float[n]; }
+            if (!load()) return false;
+            Water.AnomalyField = Anomaly;
+            InitActive(); SetAllActive(true);
+            Finish();
+            LoadedFromCache = true;
+            return true;
+        }
+        void Finish() { BuildVeins(); PlaceTowns(); AttachShape(); }
+
+        // 同进程内反复要同一种子的新世界（测试每例一份干净世界）：开天只跑一次，结果存在内存里，之后每次从内存读回一份全新的
+        static readonly Dictionary<(int seed, int gw, int gh), byte[]> _mem = new Dictionary<(int, int, int), byte[]>();
+        public static WorldField Fresh(int seed)
+        {
+            var w = new WorldField { Seed = seed };
+            byte[] snap;
+            lock (_mem) _mem.TryGetValue((seed, GW, GH), out snap);
+            w.Rng = new Mulberry32(seed); w.Tick = 0;
+            if (snap != null && w.FromSaved(() => WorldCache.TryLoad(w, new System.IO.MemoryStream(snap)))) return w;
+            w.Generate();
+            var ms = new System.IO.MemoryStream(); WorldCache.Save(w, ms);
+            lock (_mem) _mem[(seed, GW, GH)] = ms.ToArray();
+            return Fresh(seed);   // 头一份也从快照读：每份都一模一样
+        }
+
+        void Generate()
+        {
+            int n = GW * GH;
             LoadedFromCache = false;
             Terrain = new Land(Seed); Terrain.Build();
             Climate = new Climate(Seed, Terrain); Climate.Build();
@@ -105,10 +130,6 @@ namespace Xianxia.Rules
             }
             InitActive();
             SpinUp();
-            if (cachePath != null) { try { WorldCache.Save(this, cachePath); } catch (Exception) { } }
-            BuildVeins();
-            PlaceTowns();
-            AttachShape();
         }
 
         // 往某大格的天地灵气里加（q 可为负）。动过的大格同时改细格：加的均摊，减的按量比例扣，保持「大格 = 细格之和」

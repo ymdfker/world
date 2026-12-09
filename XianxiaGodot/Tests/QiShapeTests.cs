@@ -7,7 +7,8 @@ using Xianxia.Rules;
 public static class QiShapeTests
 {
     static WorldField _f;
-    static WorldField F { get { if (_f == null) { _f = new WorldField { Seed = 4 }; _f.Init(); } return _f; } }
+    static WorldField F => _f ??= WorldField.Fresh(4);
+    public static void Reset() { _f = null; _pick = 0; }
     static int _pick;
     static (int fx, int fy, int big) Flat()
     {

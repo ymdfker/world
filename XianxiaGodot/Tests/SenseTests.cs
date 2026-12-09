@@ -16,12 +16,13 @@ public static class SenseTests
         get
         {
             if (_w != null) return _w;
-            _w = new WorldField { Seed = 6 }; _w.Init(); BodyRules.Bind(Bs, _w);
+            _w = WorldField.Fresh(6); BodyRules.Bind(Bs, _w);
             for (int y = 55; y <= 65; y++) for (int x = 60; x <= 140; x++) { _w.Terrain.SetHeight(x, y, 100); _w.Terrain.Soil[WorldField.Idx(x, y)] = 1; }
             return _w;
         }
     }
-    static readonly Bodies Bs = new Bodies();
+    static Bodies Bs = new Bodies();
+    public static void Reset() { _w = null; Bs = new Bodies(); }
     static Body At(float mx, float my) => BTH.Person(Bs, mx / 10, my / 10, 25, BTH.None(), 0);
     static List<Percept> Sense(Body me, IEnumerable<Body> all = null) => Perception.Of(new Scene(W, all ?? Bs.All), me);
     // 让空气过 n 步、每步 dt 秒（气味放出、飘、散）

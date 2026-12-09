@@ -36,7 +36,7 @@ namespace Xianxia.Sense
         public const float Bucket = 160f;
         readonly Dictionary<long, List<Signal>> _b = new Dictionary<long, List<Signal>>();
         public int Count { get; private set; }
-        static long _next;   // 全局递增：编号永不重复（跨 Clear）
+        long _next;   // 本世界内递增：编号永不重复（跨 Clear）
         public static long Key(int bx, int by) => ((long)by << 32) | (uint)bx;
 
         public void Emit(Signal s)

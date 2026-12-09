@@ -27,7 +27,14 @@ namespace Xianxia.Rules
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp = path + ".tmp";
-            using (var bw = new BinaryWriter(File.Create(tmp)))
+            using (var fs = File.Create(tmp)) Save(w, fs);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        public static void Save(WorldField w, Stream s)
+        {
+            using (var bw = new BinaryWriter(s, System.Text.Encoding.UTF8, true))
             {
                 bw.Write(Magic); bw.Write(Build); bw.Write(WorldField.GW); bw.Write(WorldField.GH); bw.Write(w.Seed);
                 foreach (var part in Parts(w))
@@ -37,17 +44,21 @@ namespace Xianxia.Rules
                     foreach (var f in fs) { bw.Write(f.Name); WriteValue(bw, f.GetValue(part)); }
                 }
             }
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
         }
 
         // 读回到已 new 好（未 Build）的对象上；对不上就返回 false，调用方照常重新生成
         public static bool TryLoad(WorldField w, string path)
         {
             if (!File.Exists(path)) return false;
+            using var fs = File.OpenRead(path);
+            return TryLoad(w, fs);
+        }
+
+        public static bool TryLoad(WorldField w, Stream s)
+        {
             try
             {
-                using var br = new BinaryReader(File.OpenRead(path));
+                using var br = new BinaryReader(s);
                 if (br.ReadInt32() != Magic || br.ReadString() != Build || br.ReadInt32() != WorldField.GW || br.ReadInt32() != WorldField.GH || br.ReadInt32() != w.Seed) return false;
                 foreach (var part in Parts(w))
                 {

@@ -34,9 +34,22 @@ public static class T
             _cases.RemoveAll(c => Timed(c.name) || c.grp % n != k);
         }
         if (System.Array.IndexOf(args, "timed") >= 0) _cases.RemoveAll(c => !Timed(c.name));
+        // reverse：倒序跑；shuffle=种子：打乱（查用例之间是否互相依赖）
+        if (System.Array.IndexOf(args, "reverse") >= 0) _cases.Reverse();
+        string sh = System.Array.Find(args, a => a.StartsWith("shuffle="))?.Substring(8);
+        if (sh != null) { var r = new Random(int.Parse(sh)); for (int i = _cases.Count - 1; i > 0; i--) { int j = r.Next(i + 1); (_cases[i], _cases[j]) = (_cases[j], _cases[i]); } }
+        // 每例前清掉所有共享状态：各测试类/搭架的 public static void Reset()（丢掉缓存的世界、身体、心），再加核心里的进程级缓存
+        var resets = new List<Action>();
+        foreach (var t in typeof(T).Assembly.GetTypes())
+        {
+            var m = t.GetMethod("Reset", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            if (m != null && t.Namespace == null) resets.Add((Action)Delegate.CreateDelegate(typeof(Action), m));
+        }
         int fail = 0;
         foreach (var (name, fn, _) in _cases)
         {
+            foreach (var r in resets) r();
+            Xianxia.Sense.Traces.MaxSize = 1;
             try { fn(); Console.WriteLine($"  ok  {name}"); }
             catch (Exception e) { fail++; Console.WriteLine($"FAIL  {name}：{e.Message}"); if (System.Environment.GetEnvironmentVariable("XXST") != null) Console.WriteLine(e); }
         }
