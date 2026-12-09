@@ -17,6 +17,9 @@ namespace Xianxia.Volition
         public bool Speaks = true;
         public float LieCost = 0.01f, HarmCost = 0.3f;   // 失信、挨打（死亡当量）
         public float Near = 30;                   // 留意多远内的身体（米）
+        public WillParams Clone() { var p = (WillParams)MemberwiseClone(); p.Wt = (float[])Wt.Clone(); return p; }
+        // 个人参数：权重是自己的（遗传来的），其余同物种
+        public static WillParams For(Xianxia.Body.Body b) { var p = (b.Species < 0 ? Human : Beast).Clone(); if (b.Drive != null) p.Wt = (float[])b.Drive.Clone(); return p; }
         public static readonly WillParams Human = new WillParams();
         public static readonly WillParams Beast = new WillParams { Depth = 1, Cands = 4, Wt = new float[] { 1, 1, 0, 0 }, Explore = 0.02f, Interrupt = 1.5f, Review = 600, Speaks = false };
     }

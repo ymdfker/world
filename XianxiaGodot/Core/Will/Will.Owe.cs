@@ -52,6 +52,7 @@ namespace Xianxia.Volition
         int _took;
         void Outcome()
         {
+            Judge();
             if (_took == 0) return;
             foreach (var a in B.Queue.Items) if (a.Verb == Verb.Take && (a.Target?.Id ?? _tookT) == _took) return;
             if (HoldsId(_took)) M.Note(new Fact { Of = Xianxia.Sense.Subject.Thing, Id = _took, Prop = "Holder", Value = B.Id, Tick = _tick, X = Mx, Y = My, Clarity = Xianxia.Sense.Organs.SelfClarity }, _tick);
@@ -60,8 +61,38 @@ namespace Xianxia.Volition
         }
         int _tookT = -1;
 
+        // 自己试一回：照哪条做法、当时在场的条件、用的东西
+        Recipe _try; HashSet<string> _tryAt; HashSet<int> _tryIds; int _tryTool;
+        public void Chosen(Plan p)
+        {
+            _try = p.Recipe; if (_try == null) return;
+            _tryAt = new HashSet<string>(); _tryIds = new HashSet<int>();
+            foreach (var t in Held()) { _tryAt.Add("持:" + (Comp)Matter.Looks(t)); _tryIds.Add(t.Id); }
+            _tryTool = p.Thing?.Id ?? 0;
+        }
+        // 成败回写做法（成了加强、记到手多少；砸了减弱）
+        public void Result(bool worked, float kg, long tick) { if (_try == null) return; M.Tried(_try, _tryAt, worked, tick, 1, kg); _try = null; }
+        // 做完了：本体感 / 记忆里看结果出没出来
+        void Judge()
+        {
+            if (_try == null || B.Queue.Count > 0) return;
+            var o = _try.Outcome; bool ok; float kg = 0;
+            if (o.StartsWith("持:"))
+            {
+                ok = false;
+                foreach (var t in Held()) if ("持:" + (Comp)Matter.Looks(t) == o && !_tryIds.Contains(t.Id)) { ok = true; kg += DigOf(t); }
+            }
+            else
+            {
+                int eq = o.IndexOf('='); var f = eq > 0 && _tryTool != 0 ? M.Get(Xianxia.Sense.Subject.Thing, _tryTool, o.Substring(0, eq)) : null;
+                ok = f?.Value != null && f.Value.ToString() == o.Substring(eq + 1);
+            }
+            Result(ok, kg, _tick);
+        }
+
         void Chose(Plan p, double now)
         {
+            Chosen(p);
             _took = 0;
             foreach (var a in p.Acts) if (a.Verb == Verb.Take && p.From != null && p.From.Of == Xianxia.Sense.Subject.Thing) { _took = p.From.Id; _tookT = a.Target == null ? p.From.Id : -1; }
             if (p.Note is Offer o) { var b = new HashSet<int>(); foreach (var t in Held()) b.Add(t.Id); _owe.Add(new Owe { O = o, Before = b, At = now }); }

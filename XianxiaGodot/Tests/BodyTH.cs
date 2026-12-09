@@ -8,6 +8,13 @@ public static class BTH
 {
     static WorldField _w;
     public static WorldField W { get { if (_w == null) { _w = new WorldField { Seed = 5 }; _w.Init(); } return _w; } }
+    // 动物吃一口：排一个「吃」动作照做（吃只有这条路）
+    public static float Graze(Body b, Xianxia.Life.Biota L, int prey)
+    {
+        float e0 = b.Eaten; var a = new Xianxia.Act.Act { Verb = Xianxia.Act.Verb.Eat, Prey = prey, Sec = 600 };
+        b.Queue = new Xianxia.Act.Queue(); b.Queue.Add(a); Xianxia.Act.Verbs.Do(new Xianxia.Act.Clock(L.F, L.Beasts), b, a, 1, 0, true);
+        return b.Eaten - e0;
+    }
     public static Func<double> Rng(int seed = 1) { var r = new Random(seed); return () => r.NextDouble(); }
     public static double FieldSum(WorldField w) { double t = 0; foreach (var a in w.Field) foreach (var v in a) t += v; foreach (var a in w.Under) foreach (var v in a) t += v; return t; }
     public static double Total(WorldField w, Bodies bs)

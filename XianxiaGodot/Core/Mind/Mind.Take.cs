@@ -21,7 +21,7 @@ namespace Xianxia.Cognition
         public void Take(List<Percept> ps, float myX, float myY, int myAge, long tick, IEnumerable<string> around = null)
         {
             Peak = 0;
-            var who = new Dictionary<int, (float x, float y, int age)>();
+            var who = new Dictionary<int, (float x, float y, int age)>(); var clar = new Dictionary<int, float>();
             Dictionary<int, int> kinds = null;
             Dictionary<int, List<string>> held = null, acts = null;
             List<(float x, float y, string o)> outs = null;
@@ -32,6 +32,7 @@ namespace Xianxia.Cognition
                 if (p.Body && p.Who != 0)
                 {
                     who[p.Who] = (p.X, p.Y, p.Age);
+                    clar[p.Who] = Math.Max(clar.TryGetValue(p.Who, out var c0) ? c0 : 0, p.Clarity);
                     Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "X,Y", Value = (p.X, p.Y), Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     if (p.Kind != int.MinValue)
                     {
@@ -77,16 +78,24 @@ namespace Xianxia.Cognition
                 }
 
             // 做法：动作者身边的东西变了
-            if (outs != null && acts != null)
-                foreach (var (ox, oy, o) in outs)
-                    foreach (var kv in acts)
-                    {
-                        if (!who.TryGetValue(kv.Key, out var pa) || D(pa, (ox, oy, 0)) > NearM) continue;
-                        var present = new List<string>();
-                        if (held != null && held.TryGetValue(kv.Key, out var hl)) present.AddRange(hl);
-                        if (around != null) present.AddRange(around);
-                        foreach (var act in kv.Value) Watch(act, o, present, tick);
-                    }
+            //   身边没出结果 = 看见一次没成（对证我记得的同动作做法）
+            if (acts != null)
+                foreach (var kv in acts)
+                {
+                    if (!who.TryGetValue(kv.Key, out var pa)) continue;
+                    var present = new List<string>();
+                    if (held != null && held.TryGetValue(kv.Key, out var hl)) present.AddRange(hl);
+                    if (around != null) present.AddRange(around);
+                    float cl = kv.Key == Me ? 1 : Math.Min(1, (clar.TryGetValue(kv.Key, out var cv) ? cv : ClearAt) / ClearAt);
+                    bool any = false;
+                    if (outs != null)
+                        foreach (var (ox, oy, o) in outs)
+                        {
+                            if (D(pa, (ox, oy, 0)) > NearM) continue;
+                            any = true; foreach (var act in kv.Value) Watch(act, o, present, tick, kv.Key, cl);
+                        }
+                    if (!any) foreach (var act in kv.Value) SawFail(act, present, tick, kv.Key, cl);
+                }
         }
 
         static float D((float x, float y, int age) a, (float x, float y, int age) b) { float dx = a.x - b.x, dy = a.y - b.y; return MathF.Sqrt(dx * dx + dy * dy); }

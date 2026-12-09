@@ -45,6 +45,7 @@ namespace Xianxia.Body
         public float Gulped;                          // 本月已吞下的干食 kg（月末清零）
         public float Eaten, Reserve, Deficit;         // 本月吃进的可消化物 kg；体内储备；累计亏空
         public long PregnantAt = -1; public int PregFather;
+        public float[] Drive, FetusDrive;   // 四样天性权重（遗传，一生不变）；胎儿的
         public int[] FetusElem = new int[Xue]; public float[] FetusCap0 = new float[Xue];
         public long LactUntil = -1;
 

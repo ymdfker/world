@@ -40,7 +40,7 @@ namespace Xianxia.Act
         public Verb Verb; public Push Push;
         public Thing Target, Tool; public Xianxia.Body.Body Other; public int Fx, Fy; public float X, Y;
         public object Said; public float Db = 60;
-        public int Prey;                   // 动物吃：吃哪一物种（Beast.Forage 的下标）
+        public int Prey;                   // 动物吃：啃哪一物种（Species 下标；Verbs.Graze）
         public double Sec;                 // 这一件要多久（排队时由 Work 按物理估；中止时截短）
         public bool Same(Act o) => Verb == o.Verb && Target == o.Target && Tool == o.Tool && Other == o.Other && Fx == o.Fx && Fy == o.Fy && X == o.X && Y == o.Y && Said == o.Said && Prey == o.Prey && Push.Same(o.Push) && Sec == o.Sec;
 

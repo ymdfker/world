@@ -33,6 +33,7 @@ namespace Xianxia.Volition
         public Fact From;                          // 依据的记忆（亲见 / 听说）
         public object Note;                        // 说出的话（提议等）
         public bool Keep;                          // 接着做手上的
+        public Recipe Recipe;                      // 照哪条做法做（做完回看成没成）
         public A Add(A a) { Acts.Add(a); Sec += a.Sec; return a; }
         // 方案做完我在哪（大格）
         public (float x, float y) End(B b) { for (int i = Acts.Count - 1; i >= 0; i--) if (Acts[i].Verb == Verb.Walk) return (Acts[i].X, Acts[i].Y); return (b.X, b.Y); }
@@ -67,18 +68,41 @@ namespace Xianxia.Volition
                 else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && w.Edible((Comp)c) > 0)
                 { var h = Hunt(w, f, p, (Comp)c); if (h != null) all.Add(h); }
             }
+            if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) Graze(w, all);
             if (depth > 0)
                 foreach (var r in m.Recipes)
                 {
-                    if (r.Outcome != g.Want) continue;
+                    bool food = g.Food && w.FoodOutcome(r.Outcome);
+                    if (r.Outcome != g.Want && !food) continue;
                     var sub = new List<Plan>();
                     foreach (var kv in r.Conds)
                         if (kv.Key.StartsWith("持:") && !w.Holds(kv.Key)) { var s = Plans(w, new Goal(kv.Key), depth - 1, 2, tick); if (s.Count > 0) sub.Add(s[0]); }
-                    all.Add(Make(w, r, sub, depth, tick));
+                    var mk = Make(w, r, sub, depth, tick);
+                    if (food) { var c = Enum.Parse<Comp>(r.Outcome.Substring(2)); mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = w.KeepOfComp(c) }; }
+                    all.Add(mk);
                 }
             all.Sort((a, b) => Near(b).CompareTo(Near(a)));
             if (all.Count > cands) all.RemoveRange(cands, all.Count - cands);
             return all;
+        }
+        // 动物：够得着范围里自己吃的小生物（闻得见、看得见，同本体感的范围），原地吃；到手量按同一饱和式估
+        static void Graze(Will w, List<Plan> all)
+        {
+            var sp = Xianxia.Life.Species.All[w.B.Species]; var L = w.World.Biota; int cx = (int)w.B.X, cy = (int)w.B.Y;
+            foreach (int prey in sp.Eats)
+            {
+                float D = 0;
+                for (int y = cy - sp.Range; y <= cy + sp.Range; y++)
+                    for (int x = cx - sp.Range; x <= cx + sp.Range; x++)
+                        if (WorldField.InMap(x, y)) D += L.Avail(prey, WorldField.Idx(x, y));
+                if (D <= 0) continue;
+                var ps = Xianxia.Life.Species.All[prey];
+                float kg = Math.Min(sp.Attack * w.B.Mass * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
+                float dig = ps.Fiber * w.Edible(Comp.Fiber) + ps.Sugar * w.Edible(Comp.Sugar) + ps.Fat * w.Edible(Comp.Fat);
+                if (kg * dig <= 0) continue;
+                var pl = new Plan { Get = new Lot { Kg = kg * dig, Keep = 1 } };
+                pl.Add(new A { Verb = Verb.Eat, Prey = prey, Sec = 600 }); all.Add(pl);
+            }
         }
         static float Near(Plan p) => p.P / (1 + (float)p.Sec / 3600);
         static bool Want(Will w, Goal g, Comp c) => g.Food ? w.Edible(c) > 0 : g.Want == "持:" + c;
@@ -147,7 +171,7 @@ namespace Xianxia.Volition
             pl.Add(new A { Verb = Verb.Force, Push = push, Target = tool, Sec = Math.Max(1, push.Sec) });
             pl.Joules += push.N * Math.Max(push.V, Stamina.VIso) * push.Sec;
             pl.P = p * (r.Hits + 1f) / (r.Tries + 2f) * Math.Min(1, r.Strength / 10);
-            pl.Thing = tool;
+            pl.Thing = tool; pl.Recipe = r;
             return pl;
         }
     }

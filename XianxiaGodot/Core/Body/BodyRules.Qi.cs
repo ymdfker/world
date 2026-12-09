@@ -38,6 +38,7 @@ namespace Xianxia.Body
             else { Array.Copy(elem, b.XueElem, Body.Xue); Array.Copy(cap0, b.XueCap0, Body.Xue); }
             Recalc(b);
             b.Female = rng() < 0.5;
+            b.Drive = Drive.Roll(Drive.Human, rng);
             b.Life = R(rng, MortalLifeMin, MortalLifeMax);
             b.Reserve = ReserveMonths * Need(b);
             return all != null ? all.Add(b) : b;

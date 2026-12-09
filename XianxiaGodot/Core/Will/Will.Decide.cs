@@ -49,18 +49,7 @@ namespace Xianxia.Volition
         // 决定：候选 = 倒推出的方案 + 歇 + 应对威胁 + 说话；新方案明显好过手上的才清队
         public void Decide(double now, long tick)
         {
-            if (!Given) Things = null;
-            _now = now; _stale = true; Prep(tick); Outcome();
-            var v = _v; var stock = _stock;
-            var ve = v; ve.R += Usable(v.N, stock); ve.Ext = StayThreat();
-            bool urgent = Vital.Risk(ve, P.Horizon) > P.Urgent || Fighting(now);
-            int depth = urgent ? Math.Min(1, P.Depth) : P.Depth;
-            var ps = new List<Plan> { Rest() };
-            if (Vital.Starve(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
-            ps.AddRange(Threats(now, tick));
-            if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
-            foreach (var p in ps) p.Score = Predict.Score(this, p, v, stock, tick);
-            var pick = Predict.Pick(this, ps, !urgent);
+            var pick = Choose(now, tick, out _);
             if (pick == null) return;
             if (B.Queue.Count > 0)
             {
@@ -72,6 +61,31 @@ namespace Xianxia.Volition
             Current = pick.Score; CurThreat = pick.Threat; Started = now; Rethink = false; Heard.Clear();
             Chose(pick, now);
         }
+        // 挑：候选 = 歇 + 倒推出的 + 闲时练记得的别的做法 + 应对威胁 + 说话；打分取高（不排队）
+        public Plan Choose(double now, long tick, out bool urgent)
+        {
+            if (!Given) Things = null;
+            _now = now; _stale = true; Prep(tick); Outcome();
+            var v = _v; var stock = _stock;
+            var ve = v; ve.R += Usable(v.N, stock); ve.Ext = StayThreat();
+            urgent = Vital.Risk(ve, P.Horizon) > P.Urgent || Fighting(now);
+            int depth = urgent ? Math.Min(1, P.Depth) : P.Depth;
+            var ps = new List<Plan> { Rest() };
+            if (Vital.Starve(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
+            if (!urgent)
+            {
+                HashSet<string> done = null;
+                foreach (var r in M.Recipes)
+                    if (!FoodOutcome(r.Outcome) && (done ??= new HashSet<string>()).Add(r.Outcome))
+                        ps.AddRange(Chain.Plans(this, new Goal(r.Outcome), 1, 2, tick));
+            }
+            ps.AddRange(Threats(now, tick));
+            if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
+            foreach (var p in ps) p.Score = Predict.Score(this, p, v, stock, tick);
+            return Predict.Pick(this, ps, !urgent);
+        }
+        // 做法的结果是「手里有了能吃的」
+        public bool FoodOutcome(string o) => o.StartsWith("持:") && Enum.TryParse<Comp>(o.Substring(2), out var c) && Edible(c) > 0;
         // 歇：不做事等一阵（缺啥都不缺时它就是最高分：耗时 0 体力 0）
         Plan Rest() { var p = new Plan(); p.Acts.Add(new A { Verb = Verb.Wait, Sec = P.Review }); return p; }
     }

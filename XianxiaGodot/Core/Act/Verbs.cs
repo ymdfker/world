@@ -10,7 +10,7 @@ using B = Xianxia.Body.Body;
 
 namespace Xianxia.Act
 {
-    public static class Verbs
+    public static partial class Verbs
     {
         public const float WalkV = 1.3f;          // 空身步速 m/s
         public const float WalkJ = 0.5f;          // 走路机械功 J/(kg·m)
@@ -92,7 +92,7 @@ namespace Xianxia.Act
                     J = a.Target.Mass * G * Lift; w.Matter.PileBack(a.Target, a.Fx, a.Fy);
                     break;
                 case Verb.Eat: case Verb.Drink:
-                    if (b.Species >= 0) { if (w?.Biota != null) Xianxia.Life.Beast.Forage(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里吃（3c 拆细）
+                    if (b.Species >= 0) { if (w?.Biota != null) Graze(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里啃
                     else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
                     break;
                 case Verb.Feed: BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;

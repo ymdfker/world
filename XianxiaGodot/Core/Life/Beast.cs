@@ -1,5 +1,5 @@
 // 大而少的动物（鹿、狼、熊、妖兽）：每只是一个 Body，复用身体物理（代谢、衰老、窍穴被动吸气、灵气散回）；物种参数定体量、寿命、食谱、繁殖。
-//   本块只给物理函数：Spawn、Forage（饱和捕食吃某物种）、Month（代谢、长身体、死了变尸体）、Breed。往哪走、吃什么由调用方（阶段 3 意志层；现在是测试）定。
+//   本块只给物理函数：Spawn、Month（代谢、长身体、死了变尸体）、Breed。吃（啃够得着的小生物）是普通「吃」动作的物理（Verbs.Graze），只经决策（Core/Will）排进队列。
 using System;
 using System.Collections.Generic;
 using Xianxia.Rules;
@@ -23,6 +23,7 @@ namespace Xianxia.Life
             var b = BodyRules.Born(L.Beasts, x, y, age, L.F.Tick, rng, elem ?? NoXue, cap0 ?? new float[Body.Xue]);
             b.Species = s; b.EyeK = sp.EyeK; b.EarK = sp.EarK; b.NoseK = sp.NoseK; b.Life = sp.LifeYr * (0.8f + 0.4f * (float)rng()); b.Mass = mass; b.GutK = sp.IntakeK;
             b.NeedOverride = NeedOf(sp, b, Climate.MeanTemp);
+            b.Drive = Drive.Roll(Drive.Beast, rng);
             b.Reserve = BodyRules.ReserveMonths * BodyRules.Need(b);
             return b;
         }
@@ -32,28 +33,6 @@ namespace Xianxia.Life
             var sp = Species.All[s]; float m = MassAt(sp, age);
             L.Added += m * sp.DryFrac;
             return New(L, s, x, y, age, rng, m, elem, cap0);
-        }
-
-        // 在够得着的范围里吃 prey：想吃 = Attack × 体重 × D /（1 + Handle × D），D = 范围里能吃的量；各格按量分摊。返回能量
-        public static float Forage(Body b, Biota L, int prey)
-        {
-            if (!b.Alive || b.Species < 0) return 0;
-            var sp = Species.All[b.Species]; int cx = (int)b.X, cy = (int)b.Y, r = sp.Range;
-            var cells = new List<(int i, float a)>(); float D = 0;
-            for (int y = cy - r; y <= cy + r; y++)
-                for (int x = cx - r; x <= cx + r; x++)
-                {
-                    if (!WorldField.InMap(x, y)) continue;
-                    int i = WorldField.Idx(x, y); float a = L.Avail(prey, i);
-                    if (a > 0) { cells.Add((i, a)); D += a; }
-                }
-            if (D <= 0) return 0;
-            float want = Math.Min(sp.Attack * b.Mass * D / (1 + sp.Handle * D), BodyRules.GutRoom(b)), E = 0;   // 胃满即止，剩下的留在格里
-            var q = new float[5];
-            foreach (var (i, a) in cells) { float a0 = L.Avail(prey, i); E += L.Consume(prey, i, want * a / D, sp, q); b.Gulped += a0 - L.Avail(prey, i); }
-            L.Respired += E; b.Eaten += E;
-            BodyRules.Ingest(b, L.F, q);             // 凡兽存不住，散回所在格
-            return E;
         }
 
         // 一个月：维持需要随体重、冷热；吃够有余又没长成，余下的一半长成身体（这部分不呼出：从呼出账扣回，养分从所在格扣回）；
@@ -98,7 +77,7 @@ namespace Xianxia.Life
             {
                 mother.Mass -= pup;
                 var c = New(L, mother.Species, mother.X, mother.Y, 0, rng, pup, mother.XueElem, mother.XueCap0);
-                c.MotherId = mother.Id; got.Add(c);
+                c.MotherId = mother.Id; c.Drive = Drive.Mix(mother.Drive ?? Drive.Beast, null, rng); got.Add(c);
             }
             return got;
         }

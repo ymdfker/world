@@ -29,6 +29,12 @@ namespace Xianxia.Volition
             for (int c = 1; c <= 3; c++) { rot += t.C[c] * Math.Min(1, Comps.Rot[c] * f); all += t.C[c]; }
             return all <= 0 || rot <= 0 ? P.MaxKeep : Math.Min(P.MaxKeep, all / rot);
         }
+        // 某成分本身能放多久：照 KeepOf，拿 1 kg 该成分当探针（做法记的是「手里有了某成分」，不知含水）
+        public float KeepOfComp(Comp c)
+        {
+            var t = new Thing(); t.C[(int)c] = 1;
+            return KeepOf(t);
+        }
         public Lot LotOf(Thing t) => new Lot { Kg = DigOf(t), Keep = KeepOf(t), Id = t.Id };
         // 记忆里的一件：找得到按实物（大小看得见），找不到按 1 kg 估
         public Lot LotOf(int id, int looks) { var t = Find(id); return t != null ? LotOf(t) : new Lot { Kg = 0.5f * Edible((Comp)looks), Keep = 1, Id = id }; }

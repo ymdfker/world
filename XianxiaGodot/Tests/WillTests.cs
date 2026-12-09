@@ -202,7 +202,7 @@ public static class WillTests
             var c = new Clock(w, bs); ws.Run(c, 5, 1, true, Sense);
             T.True(wolf.Queue.Count > 0 && (wolf.Queue.Head.Verb == Verb.Walk && wolf.Queue.Head.X > wolf.X || wolf.Queue.Head.Verb == Verb.Force), "狼追");
             T.True(hare.Queue.Count > 0 && hare.Queue.Head.Verb == Verb.Walk && hare.Queue.Head.X > hare.X, "兔逃（背着狼）");
-            T.True(ws.Of(wolf).P == WillParams.Beast && !ws.Of(hare).P.Speaks, "动物：浅、不说话");
+            T.True(ws.Of(wolf).P.Depth == WillParams.Beast.Depth && !ws.Of(wolf).P.Speaks && !ws.Of(hare).P.Speaks, "动物：浅、不说话");
         });
         T.Case("决策·10 性能：1000 人一个月决策耗时上限", () =>
         {

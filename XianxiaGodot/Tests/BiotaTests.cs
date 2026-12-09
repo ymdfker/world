@@ -48,7 +48,7 @@ public static class BiotaTests
             for (int y = cy - 6; y <= cy + 6; y++) for (int x = cx - 6; x <= cx + 6; x++)
                     if (WorldField.InMap(x, y) && L.Mass[Species.Rabbit][WorldField.Idx(x, y)] > L.Mass[Species.Rabbit][best]) best = WorldField.Idx(x, y);
             b.X = best % WorldField.GW + 0.5f; b.Y = best / WorldField.GW + 0.5f;
-            Beast.Forage(b, L, Species.Rabbit);
+            BTH.Graze(b, L, Species.Rabbit);
             Beast.Month(b, L);
             pack.AddRange(Beast.Breed(b, L, rng));
         }
@@ -193,7 +193,7 @@ public static class BiotaTests
             for (int k = 0; k < 12; k++)
             {
                 for (int y = cy - 3; y <= cy + 3; y++) for (int x = cx - 3; x <= cx + 3; x++) { int j = WorldField.Idx(x, y); L.Add(Species.Rabbit, j, Math.Max(0, 3 - L.Mass[Species.Rabbit][j])); }
-                T.True(Beast.Forage(wolf, L, Species.Rabbit) > 0, "吃到");
+                T.True(BTH.Graze(wolf, L, Species.Rabbit) > 0, "吃到");
                 w.Step(); Beast.Month(wolf, L); w.Tick++;
             }
             T.True(wolf.Alive && wolf.Deficit == 0 && wolf.Mass >= 0.99f * m0, "吃兔维持体重");
@@ -217,11 +217,11 @@ public static class BiotaTests
             double cap = Species.All[Species.Wolf].IntakeK * wolf.Mass;
             wolf.Gulped = (float)cap - 5;   // 这月已吞了不少，胃只剩 5 kg 的空
             double r0 = L.Sum(Species.Rabbit), b0 = L.Balance().dry;
-            Beast.Forage(wolf, L, Species.Rabbit);
+            BTH.Graze(wolf, L, Species.Rabbit);
             double took = r0 - L.Sum(Species.Rabbit);
             T.Near(5, took, 0.05, $"只吞下胃里剩的空 {took:F2} kg 干（上限 {cap:F1}）");
             T.True(L.Sum(Species.Rabbit) > 0.9 * r0, "兔大多还在");
-            T.Near(0, Beast.Forage(wolf, L, Species.Rabbit), 1e-3, "胃满再吃不下");
+            T.Near(0, BTH.Graze(wolf, L, Species.Rabbit), 1e-3, "胃满再吃不下");
             T.Near(b0, L.Balance().dry, 1e-3 * r0, "干物守恒");
         });
         T.Case("生物·性能：全物种每月耗时（200×120 < 30 ms；1000×1000 < 1500 ms）", () =>

@@ -13,7 +13,7 @@ namespace Xianxia.Volition
     {
         public readonly B B; public readonly Mind M; public readonly WillParams P; public readonly Random Rng;
         public WorldField World; public Xianxia.Body.Bodies All;
-        public Will(B b, Mind m, WillParams p, int seed) { B = b; M = m; P = p; Rng = new Random(seed ^ b.Id * 7919); }
+        public Will(B b, Mind m, WillParams p, int seed) { B = b; M = m; P = p; Rng = new Random(seed ^ b.Id * 7919); m.Esteem = who => Esteem.Of(this, who); }
 
         // 世界里的东西：只为排动作时引用那一件（拿不到 = 已没了，照记忆排，做时落空）。驱动每片给一张表；单独调用时现查
         internal Dictionary<int, Thing> Things;

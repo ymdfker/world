@@ -15,6 +15,7 @@ namespace Xianxia.Cognition
         public int[] Via = Fact.Seen;            // 来源链（同事实）
         public float Strength; public long At;
         public int Tries, Hits;
+        public int From; public float Esteem, Got;   // 首个教我的人（0 = 自己）、当时看他多好、到手 kg（滑动平均）
         public string Key => Act + "→" + Outcome;
         public Recipe Copy() { var r = (Recipe)MemberwiseClone(); r.Conds = new Dictionary<string, float>(Conds); return r; }
         // 条件相似度：在场条件的强弱占全部条件强弱之比
@@ -30,33 +31,53 @@ namespace Xianxia.Cognition
         float CurR(Recipe r, long tick) => tick <= r.At ? r.Strength : r.Strength * MathF.Pow(P.Keep, tick - r.At);
 
         // 看见（或自己做出）一次：动作 + 在场条件 → 结果
-        public Recipe Watch(string act, string outcome, IEnumerable<string> present, long tick)
+        //   who = 做的人（0 / 我 = 自己）；clear = 看清多少（0..1）；kg = 到手多少。把握按「看他多好 × 看清多少」
+        public Recipe Watch(string act, string outcome, IEnumerable<string> present, long tick, int who = 0, float clear = 1, float kg = 0)
         {
             var set = new HashSet<string>(present);
+            float k = K(who, clear); bool other = who != 0 && who != Me;
+            if (other) _shown[who] = Shown(who) + 1;
             var r = RecipeOf(act, outcome);
             if (r == null)
             {
-                r = new Recipe { Act = act, Outcome = outcome, At = tick, Strength = P.Learn * RecipeK, Hits = 1, Tries = 1 };
+                r = new Recipe { Act = act, Outcome = outcome, At = tick, Strength = P.Learn * RecipeK * k, Hits = 1, Tries = 1, From = other ? who : 0, Esteem = k, Got = kg };
                 foreach (var c in set) r.Conds[c] = 1;
                 _recipes[r.Key] = r; return r;
             }
-            return Tried(r, set, true, tick);
+            r.Esteem = Math.Max(r.Esteem, k);
+            return Tried(r, set, true, tick, k, kg);
+        }
+        // 看见有人照某做法用了力、身边却没出结果：同一条对证路，砸了（按看他多好 × 看清多少打折）
+        public void SawFail(string act, IEnumerable<string> present, long tick, int who, float clear)
+        {
+            List<Recipe> l = null;
+            foreach (var r in _recipes.Values) if (r.Act == act) (l ??= new List<Recipe>()).Add(r);
+            if (l == null) return;
+            var set = new HashSet<string>(present); float k = K(who, clear);
+            foreach (var r in l) if (r.Match(set) >= Similar) Tried(r, set, false, tick, k);
         }
 
+        public const float ClearAt = 20, PriorEsteem = 0.5f, GotK = 0.3f;
+        public Func<int, float> Esteem;          // 他过得多好（意层挂上；心里只记结果）
+        readonly Dictionary<int, float> _shown = new Dictionary<int, float>();
+        public float Shown(int who) => _shown.TryGetValue(who, out var n) ? n : 0;    // 见他做成几回
+        float K(int who, float clear) => who == 0 || who == Me ? 1 : Math.Clamp((Esteem?.Invoke(who) ?? PriorEsteem) * clear, 0, 1);
+
         // 照着做了一次（由调用方做、调用方告诉成没成）
-        public Recipe Tried(Recipe r, ICollection<string> present, bool worked, long tick)
+        public Recipe Tried(Recipe r, ICollection<string> present, bool worked, long tick, float k = 1, float kg = 0)
         {
             r.Strength = CurR(r, tick); r.At = tick; r.Tries++;
             if (worked)
             {
-                r.Hits++; r.Strength += P.Learn * RecipeK;
+                r.Hits++; r.Strength += P.Learn * RecipeK * k;
+                if (kg > 0) r.Got = r.Got <= 0 ? kg : r.Got + GotK * (kg - r.Got);
                 foreach (var c in r.Conds.Keys.ToList())
                 {
                     float v = present.Contains(c) ? r.Conds[c] + CondUp : r.Conds[c] * CondFade;
                     if (v < CondGone) r.Conds.Remove(c); else r.Conds[c] = v;
                 }
             }
-            else r.Strength *= FailK;
+            else r.Strength *= 1 - (1 - FailK) * k;
             return r;
         }
 

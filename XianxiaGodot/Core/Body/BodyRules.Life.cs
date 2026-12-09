@@ -87,6 +87,7 @@ namespace Xianxia.Body
             if (rng() >= ConceiveP) return false;
             w.PregnantAt = tick; w.PregFather = m.Id;
             Meridians.Inherit(w.XueElem, w.XueCap0, m.XueElem, m.XueCap0, w.FetusElem, w.FetusCap0, rng);
+            w.FetusDrive = Drive.Mix(w.Drive ?? Drive.Human, m.Drive ?? Drive.Human, rng);
             return true;
         }
 
@@ -97,6 +98,7 @@ namespace Xianxia.Body
             w.PregnantAt = -1;
             var c = Born(all, w.X, w.Y, 0, f.Tick, rng, w.FetusElem, w.FetusCap0);
             c.MotherId = w.Id; c.FatherId = w.PregFather;
+            if (w.FetusDrive != null) c.Drive = w.FetusDrive;
             // 2b：生产是看得见、听得见的物理变化——婴孩从母亲身上出来（「孩子的 MotherId 是她」这一状态出现）
             if (f.Signals != null) Emit(w, f, new Xianxia.Sense.Signal { Sound = 60, Show = Sense.Organs.Size(c), What = new Xianxia.Sense.Change { Of = Xianxia.Sense.Subject.Body, Id = c.Id, Prop = "MotherId", To = w.Id } });
             w.LactUntil = f.Tick + 1;
