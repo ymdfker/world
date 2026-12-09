@@ -34,6 +34,7 @@ namespace Xianxia.Sense
         public readonly List<Fire> Fires = new List<Fire>();
         public readonly List<Smell> Sources = new List<Smell>();
         public readonly Dictionary<int, List<Thing>> InHand = new Dictionary<int, List<Thing>>();   // 持有者 id → 拿在手里（看得见）的东西
+        public readonly Dictionary<int, List<Thing>> Carried = new Dictionary<int, List<Thing>>();  // 持有者 id → 身上所有东西（含囊中；只给持有者自己的本体感）
         readonly Dictionary<long, List<Body>> _bodies = new Dictionary<long, List<Body>>();
         readonly Dictionary<long, List<Fire>> _fires = new Dictionary<long, List<Fire>>();
         readonly System.Collections.Concurrent.ConcurrentDictionary<long, float> _fireLit = new System.Collections.Concurrent.ConcurrentDictionary<long, float>();
@@ -54,6 +55,7 @@ namespace Xianxia.Sense
             if (w.Matter != null)
                 foreach (var t in w.Matter.All)
                 {
+                    if (t.At == Where.Body) { if (!Carried.TryGetValue(t.Holder, out var cl)) Carried[t.Holder] = cl = new List<Thing>(); cl.Add(t); }
                     if (t.At == Where.Inside || t.Sealed) continue;
                     var (x, y) = w.Matter.Pos(t);
                     bool shown = t.At == Where.Ground || !t.Stowed;

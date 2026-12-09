@@ -182,6 +182,72 @@ public static class MindTests
             Gone(m, o, liar, c); w.Signals.Clear();
         });
 
+        T.Case("认知·本体感：自己身体的状态与变化不经眼耳、睡着也知道；母亲认得自己生的孩子", () =>
+        {
+            var w = W; w.Signals.Clear(); long t0 = 6500; w.Tick = t0;
+            // 母亲闭着眼（看不见）生下孩子：她不靠看见自己的信号，而是身体知道
+            var m = At(820.5f, 660.5f); m.Female = true; m.EyeK = 0; var o = At(823.5f, 660.5f);
+            m.PregnantAt = t0 - BodyRules.Gestation; m.PregFather = o.Id;
+            var c = BodyRules.Gestate(m, Bs, w, () => 0.5);
+            T.True(c != null && m.Alive, "生下");
+            Take(m);
+            var mm = Ms.Of(m); var k = new Key(Subject.Body, c.Id, "MotherId");
+            T.True(mm.Get(k) is Fact f && f.Hand == 0 && (int)f.Value == m.Id, "母亲亲知：孩子是自己生的");
+            T.True(mm.Kin(c.Id), "母亲认得孩子是血亲");
+            w.Signals.Clear();
+            // 重伤者：睡着、瞎眼，照样记得自己的伤，而且痛醒
+            var p = At(840.5f, 660.5f); p.EyeK = 0; p.Asleep = true; p.XueHurt[0] = 5;
+            Take(p);
+            var mp = Ms.Of(p); var hk = new Key(Subject.Body, p.Id, "XueHurt");
+            T.True(!p.Asleep, "痛醒");
+            T.True(mp.Get(hk) is Fact h && Mind.Same(5f, h.Value) && h.Hand == 0, "知道自己伤多重");
+            mp.Take(Tree(t0), 840.5f, 660.5f, 25, t0);
+            T.True(mp.Get(hk).Strength > 10 * mp.Get(TreeK).Strength, $"伤远比树要紧：{mp.Get(hk).Strength:F2} vs {mp.Get(TreeK).Strength:F2}");
+            // 再伤一次（睡着、瞎眼）：伤势变化被记成一次变化，记得更深
+            float s0 = mp.Cur(mp.Get(hk), t0); p.Asleep = true; p.XueHurt[1] = 20;
+            Take(p);
+            T.True(mp.Get(hk).From != null && mp.Get(hk).Strength > s0 + 10, $"睡着又受重伤：记成变化，更深（{s0:F2} → {mp.Get(hk).Strength:F2}）");
+            // 轻伤不足以痛醒，但身体照样知道；囊中之物自己知道
+            var q = At(844.5f, 660.5f); q.Asleep = true; q.XueHurt[0] = 0.3f;
+            var bag = Stick(q, 1); bag.Stowed = true;
+            Take(q);
+            T.True(q.Asleep, "轻伤没痛醒");
+            T.True(Ms.Of(q).Get(new Key(Subject.Body, q.Id, "XueHurt")) is Fact hq && Mind.Same(0.3f, hq.Value), "睡着也知道轻伤");
+            T.True(Ms.Of(q).Get(Subject.Thing, bag.Id, "Holder") is Fact hb && (int)hb.Value == q.Id, "知道囊中有这样东西");
+            T.True(Ms.Of(o).Get(Subject.Thing, bag.Id, "Holder") == null, "旁人不知道别人囊中之物");
+            // 睡着被别人碰到身体：知道，并惊醒
+            var s = At(848.5f, 660.5f); s.Asleep = true; s.EarK = 1e-3f;
+            BodyRules.Emit(o, w, new Signal { Sound = 1, What = new Change { Of = Subject.Body, Id = s.Id, Prop = "XueHurt", From = 0f, To = 2f } });
+            Take(s);
+            T.True(!s.Asleep && Ms.Of(s).Knows(new Key(Subject.Body, s.Id, "XueHurt"), t0), "被碰到：知道、惊醒");
+            w.Matter.Remove(bag); Gone(m, o, c, p, q, s); w.Signals.Clear();
+        });
+
+        T.Case("认知·来源链：A 骗 B、B 如实转述给 C（带来源）、C 亲见不符 → 源头 A 担得多、转述者 B 担得少", () =>
+        {
+            var w = W; w.Signals.Clear(); long t0 = 6800; w.Tick = t0;
+            var a = At(700.5f, 680.5f); var b = At(703.5f, 680.5f); var c = At(900.5f, 680.5f); var k = At(901.5f, 680.5f);
+            var t = Stick(k, 2);
+            BodyRules.Speak(a, w, new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Holder", Value = a.Id, Tick = t0 }, 60);   // 假话
+            Take(b); w.Signals.Clear();
+            b.X = 89.8f; BodyRules.Speak(b, w, Ms.Of(b).Tell(new Key(Subject.Thing, t.Id, "Holder"), t0), 60);
+            var mc = Ms.Of(c); float ta0 = mc.Trust(a.Id), tb0 = mc.Trust(b.Id);
+            c.EyeK = 0; Take(c); c.EyeK = 1;   // 先只听见（闭着眼）
+            var fc = mc.Get(Subject.Thing, t.Id, "Holder");
+            T.True(fc != null && fc.Hand == 2 && fc.Via[0] == b.Id && fc.Via[1] == a.Id, "c 听到的带着来源链 b←a");
+            w.Signals.Clear(); Take(c);   // 同一时候亲眼看见东西在 k 手里
+            T.True(mc.Get(Subject.Thing, t.Id, "Holder") is Fact f && f.Hand == 0 && (int)f.Value == k.Id, "亲见盖过听来的");
+            float da = ta0 - mc.Trust(a.Id), db = tb0 - mc.Trust(b.Id);
+            T.True(da > 0 && db > 0 && da > db, $"源头 a 掉得多：a {da:F3}、b {db:F3}");
+            T.True(mc.Record(a.Id).bad == 1 && mc.Record(b.Id).bad == Mind.RelayK, $"记账：a {mc.Record(a.Id)}、b {mc.Record(b.Id)}");
+            // 撒谎者也可谎报来源：B 说「是 D 告诉我的」——链按我所知记账
+            w.Signals.Clear(); var d = At(950.5f, 680.5f); var e = At(902.5f, 680.5f); var me = Ms.Of(e);
+            BodyRules.Speak(b, w, new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Holder", Value = b.Id, Tick = t0, Via = new[] { d.Id } }, 60);
+            e.EyeK = 0; Take(e); e.EyeK = 1; w.Signals.Clear(); Take(e);
+            T.True(me.Record(d.Id).bad == 1 && me.Record(b.Id).bad == Mind.RelayK, $"被谎报的来源背了锅：d {me.Record(d.Id)}、b {me.Record(b.Id)}");
+            w.Matter.Remove(t); Gone(a, b, c, k, d, e); w.Signals.Clear();
+        });
+
         T.Case("认知·无标签：感知与认知里只有物理属性与变化，没有贼、好人、抢之类", () =>
         {
             string[] bad = { "thief", "rob", "steal", "theft", "good", "evil", "enemy", "friend", "liar", "cheat", "贼", "偷", "抢", "好人", "坏人", "骗", "恩", "仇" };

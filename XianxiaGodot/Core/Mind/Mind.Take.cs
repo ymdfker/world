@@ -2,6 +2,7 @@
 //   认出是谁（≥ Who）的才记成事实（主体有 Id）；只认出哪类、只知有东西的不记（无从索引）。
 //   同一批里：某人身边有别人 = 一次机会；东西从别人到他 / 从他到别人、他发出的变化让别人身体变坏 = 印象；
 //   他身体动了（动作）且身边的东西变了（与我记得的不同）= 一条做法（动作 + 他手里东西的主要成分 + 周围状态 → 结果）。
+//   本体感（Self）：自己身体的状态与变化，与亲见同样记（亲见、清清楚楚）。
 //   听清的话：是事实或做法就按听说记下（来源 = 说话人）。
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,11 @@ namespace Xianxia.Cognition
                 }
                 var c = p.What; if (c == null || c.Id == 0) continue;
                 var old = Get(c.Of, c.Id, c.Prop);
+                // 本体感给的是此刻状态；与记得的自己不同，就是一次变化（从记得的变成现在的）
+                if (p.By == Channel.Self && c.From == null && old != null && !Same(old.Value, c.To)) c = new Change { Of = c.Of, Id = c.Id, Prop = c.Prop, From = old.Value, To = c.To };
                 bool changed = c.From != null || old == null || !Same(old.Value, c.To);
                 Note(new Fact { Of = c.Of, Id = c.Id, Prop = c.Prop, From = c.From, Value = c.To, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                if (p.By == Channel.Self && c.Of == Subject.Body) continue;   // 身体状态不是动作，也不是谁对谁做了什么（那由看见 / 听见的那份定）
                 if (c.Of == Subject.Thing && c.Prop == "Holder")
                 {
                     if (c.From == null && c.To is int h && h != 0 && p.Looks >= 0) Add(ref held, h, "持:" + (Comp)p.Looks);

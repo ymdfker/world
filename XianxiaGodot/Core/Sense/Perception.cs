@@ -3,6 +3,8 @@
 //   声：收到的声级 = 1 m 处声级 − 20 lg 距离 − AirDb × 距离 − 墙（按材料 dB）− 地势绕射；清晰度 = 超出听阈的振幅比。睡着的人听到了就醒（惊醒）。
 //   味：读空气里飘着的烟团（Air）——每个源的烟团浓度相加；烟团与鼻子之间隔墙按 WallPerm。源没了，余味还在，飘散后才没。
 //   东西：拿在手里的随持有者看得见（看清了知道谁拿着什么），收在囊中的看不见。
+//   本体感（Self）：自己身体的状态（伤、饥饱、身上的东西含囊中、能察觉灵气者自己的灵气）与发生在自己身上 / 由自己身体发出的变化，清晰度恒为 SelfClarity，与眼耳睡醒无关。
+//     睡着时痛（伤势之和 ≥ PainFloor）或身体被别人的变化碰到，就醒（与惊醒同一反射）。
 //   灵气扰动：只有神识收得到；强度 = 扰动量 × 神识 / 100 ÷ 距离衰减（与神识探查同一衰减）；实心构件、地势按 WallPerm 挡（与灵气的形状一致）。
 using System;
 using System.Collections.Generic;
@@ -40,6 +42,7 @@ namespace Xianxia.Sense
             if (me == null || !me.Alive) return into;
             var w = sc.W; float mx = BodyRules.Mx(me), my = BodyRules.My(me), mz = Mz(sc, me);
             float eye = Organs.Eye(me), floor = Organs.Ear(me), nose = Organs.Nose(me), shen = Organs.Shen(me);
+            Feel(sc, me, mx, my, into);
 
             // ---------- 看：身体、火、地面痕迹 ----------
             if (eye > 0)
@@ -79,6 +82,11 @@ namespace Xianxia.Sense
             var sigs = new List<Signal>(); w.Signals.Near(mx, my, reach, sigs);
             foreach (var s in sigs)
             {
+                if (Mine(s, me))
+                {   // 本体感：发生在我身上、或由我身体发出的变化
+                    into.Add(Self(w.Tick, mx, my, me, s.What, s.Src == me.Id ? me.Id : 0));
+                    if (me.Asleep && s.Src != me.Id && s.What != null && s.What.Of == Subject.Body) me.Asleep = false;   // 身体被碰到：惊醒
+                }
                 if (s.Src == me.Id && s.Src != 0) continue;
                 float d = Math.Max(1, Dist(mx, my, s.X, s.Y)), sz = sc.Ground(s.X, s.Y) + 1;
                 PathInfo? path = null;
@@ -141,6 +149,29 @@ namespace Xianxia.Sense
             }
             return into;
         }
+
+        // 自己身体此刻的状态
+        static void Feel(Scene sc, Body me, float mx, float my, List<Percept> into)
+        {
+            long t = sc.W.Tick; float hurt = 0; foreach (var h in me.XueHurt) hurt += h;
+            void St(string prop, object v) => into.Add(Self(t, mx, my, me, new Change { Of = Subject.Body, Id = me.Id, Prop = prop, To = v }, me.Id));
+            St("XueHurt", hurt); St("Reserve", me.Reserve); St("Deficit", me.Deficit);
+            if (me.Shenshi > 0) St("Qi", me.Qi);
+            if (sc.Carried.TryGetValue(me.Id, out var carried))
+                foreach (var th in carried)
+                        into.Add(Self(t, mx, my, me, new Change { Of = Subject.Thing, Id = th.Id, Prop = "Holder", To = me.Id }, me.Id, Matter.Looks(th)));
+            if (me.Asleep && hurt >= Organs.PainFloor) me.Asleep = false;   // 痛醒
+        }
+        static bool Mine(Signal s, Body me)
+        {
+            if (me.Id == 0) return false;
+            if (s.Src == me.Id) return s.What != null || s.Qi > 0 && me.Shenshi > 0;
+            var c = s.What; if (c == null) return false;
+            if (c.Of == Subject.Body) return c.Id == me.Id;
+            return c.Of == Subject.Thing && c.Prop == "Holder" && (c.From is int a && a == me.Id || c.To is int b && b == me.Id);
+        }
+        static Percept Self(long tick, float mx, float my, Body me, Change c, int who, int looks = -1)
+            => new Percept { Tick = tick, By = Channel.Self, X = mx, Y = my, Level = Organs.SelfClarity, Clarity = Organs.SelfClarity, Grade = Grade.Who, Who = who, What = c, Looks = looks };
 
         // 一群感知者在同一时刻各自感知（并行；每人只改自己的醒睡）
         public static List<Percept>[] All(Scene sc, IList<Body> who)

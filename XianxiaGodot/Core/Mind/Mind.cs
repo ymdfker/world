@@ -29,10 +29,10 @@ namespace Xianxia.Cognition
         {
             var k = f.Key; _facts.TryGetValue(k, out var old);
             if (old != null && old.Hand > 0 && f.Hand == 0 && f.Tick - old.Tick <= 1 && old.Tick <= f.Tick + 1)
-                Verify(old.Via[0], Same(old.Value, f.Value));            // 对证：听来的，亲眼见了
+                Verify(old.Via, Same(old.Value, f.Value));            // 对证：听来的，亲眼见了
             if (old != null && old.Hand == 0 && f.Hand > 0)
             {   // 听来的不盖过亲见的；同一时候的事说得不一样 → 说话人错一次
-                if (f.Tick - old.Tick <= 1 && old.Tick - f.Tick <= 1) Verify(f.Via[0], Same(old.Value, f.Value));
+                if (f.Tick - old.Tick <= 1 && old.Tick - f.Tick <= 1) Verify(f.Via, Same(old.Value, f.Value));
                 Touch(old, P.Again, tick); return old;
             }
             float w = Relevance(f, old);

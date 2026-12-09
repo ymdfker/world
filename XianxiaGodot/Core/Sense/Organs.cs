@@ -19,6 +19,8 @@ namespace Xianxia.Sense
         public const float NoseFloor = 1.8e-10f;  // 鼻：刚能闻到的气味浓度（kg/m³）
         public const float QiFloor = 0.01f;   // 神识：刚能察觉的灵气扰动（量 × 神识 / 100 ÷ 距离衰减）
         public const float KindAt = 3, WhoAt = 10;
+        public const float SelfClarity = 100; // 本体感：自己身体的状态与变化，清清楚楚（不论睁眼闭眼、睡着醒着）
+        public const float PainFloor = 1;     // 痛：经脉伤势之和到此即痛得察觉；睡着时痛到此就醒（与听到声音惊醒同一反射）
 
         public static Grade GradeOf(float c) => c >= WhoAt ? Grade.Who : c >= KindAt ? Grade.Kind : c >= 1 ? Grade.Something : Grade.None;
 

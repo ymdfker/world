@@ -1,4 +1,5 @@
 // 认知（阶段 2b）之听说与对证：听来的事实带来源和手数；以后亲见同一主体同一属性就比对，给说话人记对 / 错（Beta 计数）。
+//   对证时沿来源链记账：链的源头（说是亲见的那人）记满一次，往我这边每转一手减半（转述者只是担保）。链是听来的，说话人也可能谎报来源——记的是我所知的链。
 //   信度 = 来源链上各人可信度之积：手越多信越少。说什么（含假话）由调用方定。
 using System;
 using System.Collections.Generic;
@@ -17,11 +18,18 @@ namespace Xianxia.Cognition
             return (c.ok + TrustA) / (c.ok + c.bad + TrustA + TrustB);
         }
         public (float ok, float bad) Record(int who) { _cred.TryGetValue(who, out var c); return c; }
-        public void Verify(int who, bool right)
+        public const float RelayK = 0.5f;            // 转述者每离源头一手，担的对错减半
+        public void Verify(int who, bool right, float w = 1)
         {
-            if (who == 0 || who == Me) return;
+            if (who == 0 || who == Me || w <= 0) return;
             _cred.TryGetValue(who, out var c);
-            _cred[who] = right ? (c.ok + 1, c.bad) : (c.ok, c.bad + 1);
+            _cred[who] = right ? (c.ok + w, c.bad) : (c.ok, c.bad + w);
+        }
+        // 一条来源链对证：Via[0] 告诉我的人 … Via[^1] 源头
+        public void Verify(int[] via, bool right)
+        {
+            float w = 1;
+            for (int i = via.Length - 1; i >= 0; i--, w *= RelayK) Verify(via[i], right, w);
         }
         public float Belief(Fact f) { float b = 1; foreach (var v in f.Via) b *= Trust(v); return b; }
         public float Belief(int[] via) { float b = 1; foreach (var v in via) b *= Trust(v); return b; }

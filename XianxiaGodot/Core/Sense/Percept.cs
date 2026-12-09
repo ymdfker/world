@@ -3,7 +3,7 @@
 //   没有事件标签；没有想法、知识、包里的东西。
 namespace Xianxia.Sense
 {
-    public enum Channel : byte { Light, Sound, Scent, Qi }
+    public enum Channel : byte { Light, Sound, Scent, Qi, Self }   // Self：本体感——自己身体的状态与变化，不经眼耳
 
     public sealed class Percept
     {
