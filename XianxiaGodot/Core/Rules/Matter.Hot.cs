@@ -55,7 +55,12 @@ namespace Xianxia.Rules
                 // 燃烧
                 if (t.Burning)
                 {
-                    if (t.FuelMass < 1e-3f || t.Moisture > Comps.WetOut) t.Burning = false;
+                    if (t.FuelMass < 1e-3f || t.Moisture > Comps.WetOut)
+                    {
+                        t.Burning = false;
+                        if (t.At == Where.Ground && t.C[(int)Comp.Mineral] + t.C[(int)Comp.Char] > 0)   // 烧剩的灰、炭摊在地上
+                            Xianxia.Sense.Traces.Leave(S, new Xianxia.Sense.Trace { Fx = t.Fx, Fy = t.Fy, Is = Xianxia.Sense.Stuff.Ash, Depth = Math.Min(0.05f, (t.C[(int)Comp.Mineral] + t.C[(int)Comp.Char]) / 300f + 0.005f), Size = Math.Max(0.3f, Size(t) * 2), Tick = _f.Tick });
+                    }
                     else
                     {
                         float fuel = t.FuelMass, dm = Math.Min(fuel, (BurnFrac * fuel + BurnMin) * air), q = 0, gone = 0, dry0 = t.Dry;

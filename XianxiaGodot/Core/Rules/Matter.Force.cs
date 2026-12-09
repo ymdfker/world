@@ -22,6 +22,7 @@ namespace Xianxia.Rules
                 return 0;
             }
             float kg = Math.Min(target.Dry, CutRate * d * force * minutes);
+            CutSound(target, force);
             Shave(target, kg);
             return kg;
         }

@@ -47,12 +47,10 @@ namespace Xianxia.Rules
                 }
                 // 腐坏
                 float dryBefore = t.Dry;
-                float tf = ta <= 0 ? 0.02f : (float)Math.Pow(2, (ta - 20) / 10);
-                float wf = Math.Clamp((t.Moisture - 0.1f) / 0.4f, 0, 1);
-                float sf = t.Sealed ? 0.3f : 1;
+                float rf = RotF(t, ta);
                 for (int c = 1; c <= 3; c++)
                 {
-                    float d = t.C[c] * Math.Min(1, Comps.Rot[c] * tf * wf * sf);
+                    float d = t.C[c] * Math.Min(1, Comps.Rot[c] * rf);
                     if (d <= 0) continue;
                     t.C[c] -= d; t.C[(int)Comp.Humus] += d;
                 }

@@ -21,7 +21,7 @@ namespace Xianxia.Life
         {
             var sp = Species.All[s];
             var b = BodyRules.Born(L.Beasts, x, y, age, L.F.Tick, rng, elem ?? NoXue, cap0 ?? new float[Body.Xue]);
-            b.Species = s; b.Life = sp.LifeYr * (0.8f + 0.4f * (float)rng()); b.Mass = mass;
+            b.Species = s; b.EyeK = sp.EyeK; b.EarK = sp.EarK; b.NoseK = sp.NoseK; b.Life = sp.LifeYr * (0.8f + 0.4f * (float)rng()); b.Mass = mass;
             b.NeedOverride = NeedOf(sp, b, Climate.MeanTemp);
             b.Reserve = BodyRules.ReserveMonths * BodyRules.Need(b);
             return b;

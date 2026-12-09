@@ -60,7 +60,9 @@ namespace Xianxia.Rules
         public Shape Shape;                        // 1b-2a 细格：开天之后的改动，不进开天存档
         public float[] Anomaly;                    // 今年的年际起伏（每年正月刷新）
         public Mulberry32 Rng;
-        public long Tick;   // 1 tick = 1 个月（由 WorldSim 推进）
+        public long Tick;
+        public float Hour = 12;                    // 2a：一天中的时刻（0–24）。月步进之下的时刻由调用方定（意志层接入前由测试设）
+        public readonly Xianxia.Sense.Signals Signals = new Xianxia.Sense.Signals();   // 2a：物理变化发出的瞬时信号   // 1 tick = 1 个月（由 WorldSim 推进）
         public int Month => (int)(Tick % 12) + 1;
         public int Year => (int)(Tick / 12);
 
@@ -121,7 +123,7 @@ namespace Xianxia.Rules
             Field[e][i] += q;
         }
 
-        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); Shape.QiField = Field; Shape.Matter = Matter; Biota = new Xianxia.Life.Biota(this); }
+        void AttachShape() { Shape = new Shape(Terrain, Climate, Water); Water.Fine = Shape; Matter = new Matter(this); Shape.QiField = Field; Shape.Matter = Matter; Shape.Signals = Signals; Biota = new Xianxia.Life.Biota(this); }
 
         static readonly float[][] RockAff = { Land.RockAffinity(RockKind.Stone), Land.RockAffinity(RockKind.Igneous), Land.RockAffinity(RockKind.Ore) };
         // 万物五行亲近：岩层 + 地表水 + 表土 + 热（1b-3 接上生物）
@@ -147,11 +149,13 @@ namespace Xianxia.Rules
         public void Step()
         {
             int m = Month;
+            Signals.Clear();                                   // 上个月的瞬时信号散尽
             if (m == 1) { int yr = Year; Par.For(0, Anomaly.Length, i => Anomaly[i] = Climate.YearAnomaly(yr, i % GW, i / GW)); }
             if (Shape != null && Shape.RerouteDirty) { Water.Reroute(); Shape.RerouteDirty = false; }   // 有人改了地势：重算流向
             Water.Step(m, Year);
             Shape?.Step(m);
             Matter?.StepMonth(m);
+            if (Shape != null) Xianxia.Sense.Traces.Month(this);   // 地面痕迹被雨、植被磨淡
             Biota?.StepMonth(m);
             RefreshAffinity();
             Shape?.EnsureQi();   // 并行前补齐细格灵气（先于 QiField 建的细格）

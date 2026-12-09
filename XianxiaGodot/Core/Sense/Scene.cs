@@ -1,0 +1,149 @@
+// 感知（阶段 2a）之场景：一次感知（某一时刻）要读的世界状态——身体、火、气味源按 160 m 分桶；光照、树冠、视线、声路。
+//   只读世界；建一次，给许多感知者并行用。
+using System;
+using System.Collections.Generic;
+using Xianxia.Rules;
+using Xianxia.Body;
+
+namespace Xianxia.Sense
+{
+    using Body = Xianxia.Body.Body;
+
+    public struct Smell { public float X, Y, Q; public Body Body; public Thing Thing; public string Prop; }
+
+    // 两点之间的路上有什么
+    public struct PathInfo { public bool Ground; public int Walls; public float WallDb; public float Leaf; }
+
+    public sealed class Scene
+    {
+        // ---------- 物理参数（起调） ----------
+        public const float RoofK = 0.1f;        // 屋顶下的天光比例
+        public const float FireK = 1.5f;        // 火光：FireK × 可燃料 kg^(2/3) / (距离² + 1)
+        public const float ScentBody = 0.002f;  // 活物每 kg 体重的气味源强（每月）
+        public const float SmokeK = 0.5f;       // 烟：每 kg^(2/3) 燃料的源强
+        public const float AirDb = 0.01f;       // 声音在空气、地面上每米额外衰减 dB
+        public const float GroundDb = 15;       // 地势挡住：绕射损失 dB
+        public const float WindMs = 3;          // 风速倍数 1 = 3 m/s
+        public const float TallPlant = 1.5f;    // 比这高的植物挡视线
+
+        public readonly WorldField W; public readonly Shape S;
+        public readonly float SkyLight; public readonly int Month;
+        public readonly (float dx, float dy) WindDir;
+        public readonly List<Thing> Fires = new List<Thing>();
+        public float MaxSmell;
+        readonly Dictionary<long, List<Body>> _bodies = new Dictionary<long, List<Body>>();
+        readonly Dictionary<long, List<Smell>> _smells = new Dictionary<long, List<Smell>>();
+        readonly float[] _leaf;
+
+        public Scene(WorldField w, IEnumerable<Body> bodies = null)
+        {
+            W = w; S = w.Shape; Month = w.Month; SkyLight = Sky(w.Hour); WindDir = Climate.WindDir(Month);
+            _leaf = new float[WorldField.GW * WorldField.GH]; Array.Fill(_leaf, float.NaN);
+            if (bodies != null)
+                foreach (var b in bodies)
+                {
+                    if (!b.Alive) continue;
+                    float x = BodyRules.Mx(b), y = BodyRules.My(b);
+                    Put(_bodies, x, y, b); MaxBody = Math.Max(MaxBody, Organs.Size(b));
+                    AddSmell(new Smell { X = x, Y = y, Q = ScentBody * b.Mass, Body = b });
+                }
+            if (w.Matter != null)
+                foreach (var t in w.Matter.All)
+                {
+                    if (t.At != Where.Ground || t.Sealed) continue;
+                    float x = t.Fx + 0.5f, y = t.Fy + 0.5f;
+                    if (t.Burning) { Fires.Add(t); AddSmell(new Smell { X = x, Y = y, Q = SmokeK * MathF.Pow(t.FuelMass, 2 / 3f), Thing = t, Prop = "Burning" }); }
+                    float rot = Matter.RotRate(t, w.Matter.AirTemp(t, Month));
+                    if (rot > 1e-4f) AddSmell(new Smell { X = x, Y = y, Q = rot, Thing = t, Prop = "C" });
+                }
+        }
+
+        void AddSmell(Smell s) { Put(_smells, s.X, s.Y, s); if (s.Q > MaxSmell) MaxSmell = s.Q; }
+        static void Put<TV>(Dictionary<long, List<TV>> d, float x, float y, TV v)
+        {
+            long k = Signals.Key((int)MathF.Floor(x / Signals.Bucket), (int)MathF.Floor(y / Signals.Bucket));
+            if (!d.TryGetValue(k, out var l)) d[k] = l = new List<TV>(); l.Add(v);
+        }
+        static void Near<TV>(Dictionary<long, List<TV>> d, float x, float y, float r, List<TV> into)
+        {
+            int x0 = (int)MathF.Floor((x - r) / Signals.Bucket), x1 = (int)MathF.Floor((x + r) / Signals.Bucket);
+            int y0 = (int)MathF.Floor((y - r) / Signals.Bucket), y1 = (int)MathF.Floor((y + r) / Signals.Bucket);
+            for (int by = y0; by <= y1; by++) for (int bx = x0; bx <= x1; bx++) if (d.TryGetValue(Signals.Key(bx, by), out var l)) into.AddRange(l);
+        }
+        public void BodiesNear(float x, float y, float r, List<Body> into) => Near(_bodies, x, y, r, into);
+        public void SmellsNear(float x, float y, float r, List<Smell> into) => Near(_smells, x, y, r, into);
+
+        // ---------- 光 ----------
+        // 天光：太阳在地平线上按高度角，下去了剩星月光
+        public static float Sky(float hour)
+        {
+            float s = MathF.Sin(MathF.PI * (hour - 6) / 12);
+            return s > 0 ? Math.Min(1, 0.02f + 3 * s) : 0.01f;
+        }
+        // (x, y) 米处的光：天光 × 树冠透光 × 屋顶 + 附近的火光
+        public float LightAt(float x, float y)
+        {
+            int fx = (int)MathF.Floor(x), fy = (int)MathF.Floor(y);
+            float l = SkyLight;
+            if (Shape.InFine(fx, fy))
+            {
+                l *= MathF.Exp(-Canopy(Shape.BigOf(fx, fy)));
+                if (S != null && S.RoomAt(fx, fy) > 0) l *= RoofK;
+            }
+            foreach (var f in Fires)
+            {
+                float dx = f.Fx + 0.5f - x, dy = f.Fy + 0.5f - y;
+                l += FireK * MathF.Pow(f.FuelMass, 2 / 3f) / (dx * dx + dy * dy + 1);
+            }
+            return l;
+        }
+        // 找候选用的最亮处估计：天光 + 最旺的一处火在 1 m 外的光（火堆之间互相叠加的少见情形不计）
+        public float MaxLight { get { float m = 0; foreach (var f in Fires) m = Math.Max(m, FireK * MathF.Pow(f.FuelMass, 2 / 3f) / 2); return SkyLight + m; } }
+        public float MaxBody = 0.1f;   // 场景里最大的身体（米），定找候选的范围
+
+        // 高过人眼的植物的叶量（Biota 遮光同一算法 LeafK × 干重 / 面积）
+        float Leaf(int big)
+        {
+            float v = _leaf[big]; if (!float.IsNaN(v)) return v;
+            float k = 0; var L = W.Biota;
+            if (L != null) for (int s = 0; s < Xianxia.Life.Biota.NS; s++) { var sp = Xianxia.Life.Biota.Sp[s]; if (sp.Plant && sp.Height > TallPlant) k += sp.LeafK * L.Mass[s][big] / Xianxia.Life.Biota.Area; }
+            _leaf[big] = k; return k;
+        }
+        public float Canopy(int big) => Leaf(big);
+
+        public float Ground(float x, float y) => S != null ? S.SurfaceAt(Math.Clamp((int)MathF.Floor(x), 0, Shape.FW - 1), Math.Clamp((int)MathF.Floor(y), 0, Shape.FH - 1)) : 0;
+
+        // 从 (ax, ay, az) 到 (bx, by, bz)（米，z 为绝对高度）：地势挡没挡、穿过几格实心构件、累计多少 dB、穿过多少树叶（叶量 × 格数）
+        public PathInfo Path(float ax, float ay, float az, float bx, float by, float bz)
+        {
+            var r = new PathInfo();
+            float dx = bx - ax, dy = by - ay, d = MathF.Sqrt(dx * dx + dy * dy);
+            if (d < 1e-3f) return r;
+            // 走一遍：动过的大格里 0.5 m 一步（查构件），别处 5 m 一步（地势、树叶都按大格变）；地势至多查约 64 处
+            int sx = (int)MathF.Floor(ax), sy = (int)MathF.Floor(ay), ex = (int)MathF.Floor(bx), ey = (int)MathF.Floor(by);
+            int lx = sx, ly = sy; float gStep = Math.Max(1, d / 64), nextG = gStep, t = 0;
+            while (true)
+            {
+                float x0 = ax + dx * t / d, y0 = ay + dy * t / d;
+                int cx = (int)MathF.Floor(x0), cy = (int)MathF.Floor(y0);
+                bool owned = S != null && Shape.InFine(cx, cy) && S.Owned[Shape.BigOf(cx, cy)];
+                float step = owned ? 0.5f : 5f;
+                t += step; if (t >= d) break;
+                float f = t / d, x = ax + dx * f, y = ay + dy * f;
+                int fx = (int)MathF.Floor(x), fy = (int)MathF.Floor(y);
+                if (!Shape.InFine(fx, fy)) continue;
+                int big = Shape.BigOf(fx, fy);
+                r.Leaf += Leaf(big) * step / WorldField.CellMeters;
+                bool newCell = fx != lx || fy != ly; lx = fx; ly = fy;
+                bool end = (fx == sx && fy == sy) || (fx == ex && fy == ey);
+                if (newCell && !end && S != null && S.Owned[big])
+                {
+                    var p = S.PartAt(fx, fy);
+                    if (Shape.Solid(p)) { r.Walls++; r.WallDb += Shape.WallDb(p); }
+                }
+                if (!r.Ground && t >= nextG && !end) { nextG += gStep; if (Ground(x, y) > az + (bz - az) * f) r.Ground = true; }
+            }
+            return r;
+        }
+    }
+}

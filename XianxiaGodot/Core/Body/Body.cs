@@ -47,6 +47,8 @@ namespace Xianxia.Body
         public long LactUntil = -1;
 
         // ---------- 感知、誓 ----------
+        public bool Asleep;                           // 2a：睡着时感官几乎关闭（待「时辰体力」接入）
+        public float EyeK = 1, EarK = 1, NoseK = 1;   // 2a：眼、耳、鼻灵敏度倍数（人 = 1；动物按物种）
         public List<(int who, long tick)> Felt = new List<(int, long)>();   // 察觉到被谁神识探查
         public int Xinmo;
         public List<Oath> Oaths = new List<Oath>();

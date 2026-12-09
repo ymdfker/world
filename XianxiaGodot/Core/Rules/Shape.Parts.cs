@@ -34,6 +34,7 @@ namespace Xianxia.Rules
             var p = Touch(BigOf(fx, fy)); int k = LocalOf(fx, fy);
             if (p.Parts[k].Kind != PartKind.None) return false;
             p.Parts[k] = new Part { Kind = kind, M = m, Vol = VolumeOf(kind) };
+            PartSignal(fx, fy, PartKind.None, kind, 60);
             if (Solid(p.Parts[k])) PushWaterOut(p, k);
             AfterPartsChanged(fx, fy);
             return true;
@@ -57,6 +58,7 @@ namespace Xianxia.Rules
             var p = Get(BigOf(fx, fy)); if (p == null) return got;
             int k = LocalOf(fx, fy); var part = p.Parts[k]; if (part.Kind == PartKind.None) return got;
             p.Parts[k] = default;
+            PartSignal(fx, fy, part.Kind, PartKind.None, 60);
             Add(got, part.M, part.Vol * Salvage);
             PileRaw(p, k, part.M, part.Vol * (1 - Salvage));
             SyncBig(p);
@@ -69,7 +71,7 @@ namespace Xianxia.Rules
         {
             var part = PartAt(fx, fy);
             if (part.Kind == PartKind.None || force < Strength(part.Kind, part.M)) return false;
-            Break(fx, fy); AfterPartsChanged(fx, fy);
+            Break(fx, fy); PartSignal(fx, fy, part.Kind, PartKind.None, 85); AfterPartsChanged(fx, fy);
             return true;
         }
 
@@ -78,6 +80,7 @@ namespace Xianxia.Rules
             var p = Get(BigOf(fx, fy)); if (p == null) return;
             int k = LocalOf(fx, fy); if (p.Parts[k].Kind != PartKind.Door || p.Parts[k].Open == open) return;
             p.Parts[k].Open = open;
+            Signals?.Emit(new Xianxia.Sense.Signal { X = fx + 0.5f, Y = fy + 0.5f, Sound = 45, Show = 1, What = new Xianxia.Sense.Change { Of = Xianxia.Sense.Subject.Cell, Id = fy * FW + fx, Prop = "Open", From = !open, To = open } });
             if (!open) PushWaterOut(p, k);
             AfterPartsChanged(fx, fy);
         }
@@ -209,6 +212,16 @@ namespace Xianxia.Rules
                 r.Temp += r.K * (_c.Temp(BigOf(x, y), month) - r.Temp);
             }
         }
+
+        // 2a：构件变了发信号（声音、看得见的变化）
+        void PartSignal(int fx, int fy, PartKind from, PartKind to, float db)
+        {
+            if (Signals == null) return;
+            Signals.Emit(new Xianxia.Sense.Signal { X = fx + 0.5f, Y = fy + 0.5f, Sound = db, Show = 1.5f,
+                What = new Xianxia.Sense.Change { Of = Xianxia.Sense.Subject.Cell, Id = fy * FW + fx, Prop = "Parts", From = from, To = to } });
+        }
+        // 2a：声音、灵气、气味穿过一格实心构件衰减多少：墙材料定（dB）；灵气、气味走空气，同 WallPerm
+        public static float WallDb(Part p) => !Solid(p) ? 0 : p.Kind == PartKind.Door ? 20 : p.M switch { Mat.Stone => 45, Mat.Igneous => 45, Mat.Ore => 45, Mat.Soil => 35, Mat.Gravel => 35, Mat.Wood => 25, Mat.Thatch => 12, _ => 30 };
 
         // 两点之间有没有被实心格挡住（不算两端），给阶段 2 的视线、声音用
         public bool LineBlocked(int ax, int ay, int bx, int by)

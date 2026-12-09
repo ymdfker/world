@@ -41,6 +41,9 @@ namespace Xianxia.Rules
         public bool RerouteDirty;
         public float[][] QiField;                     // 大格天地灵气（WorldField.Field），细格之和 = 它
         public Matter Matter;
+        public Xianxia.Sense.Signals Signals;         // 2a：改世界时发信号（可空）
+        public Climate Climate => _c; public Land Land => _t;
+        public readonly Dictionary<int, List<Xianxia.Sense.Trace>> Traces = new Dictionary<int, List<Xianxia.Sense.Trace>>();   // 2a：地面痕迹，按大格存（不为留痕建细格）
 
         public Shape(Land t, Climate c, Water w) { _t = t; _c = c; _w = w; Owned = new bool[WorldField.GW * WorldField.GH]; }
 

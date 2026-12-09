@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Xianxia.Sense;
 
 namespace Xianxia.Rules
 {
@@ -129,6 +130,11 @@ namespace Xianxia.Rules
                 var t = FromMat(kv.Key, kv.Value); t.At = Where.Ground; t.Fx = fx; t.Fy = fy;
                 t.Temp = AirTemp(t, 1);
                 got.Add(Add(t));
+            }
+            if (got.Count > 0)
+            {
+                Traces.Leave(S, new Trace { Fx = fx, Fy = fy, Is = Stuff.Loose, Depth = depth, Size = 1, Tick = _f.Tick });   // 翻动过的土：挖多深就多深
+                Emit(fx, fy, new Signal { Sound = 65, Show = 1, What = new Change { Of = Subject.Cell, Id = fy * Shape.FW + fx, Prop = "Dug" } });
             }
             return got;
         }

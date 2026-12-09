@@ -1,0 +1,49 @@
+// 物质（阶段 2a）：东西改变时发的信号、留的地面痕迹；腐坏速率（气味的来源）。
+//   换手：东西的持有者从 A 变成 B——世界只记这个状态变化，是「给」还是「抢」由看的人判断。
+using System;
+using Xianxia.Sense;
+
+namespace Xianxia.Rules
+{
+    public sealed partial class Matter
+    {
+        public Signals Sig => _f?.Signals;
+        public const float HandSize = 0.5f;   // 交接时手、臂在动：看得见的变化最少有手那么大
+        public static float Size(Thing t) => Math.Max(0.05f, MathF.Cbrt(Math.Max(0, t.Volume)));
+
+        void Emit(int fx, int fy, Signal s) { if (Sig == null) return; s.X = fx + 0.5f; s.Y = fy + 0.5f; s.Tick = _f.Tick; Sig.Emit(s); }
+
+        // 东西换地方：到地上 (fx, fy)，或到身体 holder 身上（fx, fy = 交接处）。发出「Holder / At 从什么变成什么」
+        public void Hand(Thing t, Where at, int holder, int fx, int fy)
+        {
+            var from = (t.At, t.Holder);
+            t.At = at; t.Holder = at == Where.Ground ? 0 : holder; t.Fx = fx; t.Fy = fy;
+            if (at == Where.Ground && S != null) S.Touch(Shape.BigOf(fx, fy));
+            if (from.Holder != t.Holder) Emit(fx, fy, new Signal { Show = Math.Max(Size(t), HandSize), Sound = 30, What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", From = from.Holder, To = t.Holder } });
+            if (from.At != t.At) Emit(fx, fy, new Signal { Show = Size(t), What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "At", From = from.At, To = t.At } });
+        }
+
+        // 腐坏的温湿度因子（StepMonth 与气味共用）
+        public static float RotF(Thing t, float ta)
+        {
+            float tf = ta <= 0 ? 0.02f : (float)Math.Pow(2, (ta - 20) / 10);
+            float wf = Math.Clamp((t.Moisture - 0.1f) / 0.4f, 0, 1);
+            return tf * wf * (t.Sealed ? 0.3f : 1);
+        }
+        // 每月烂掉多少 kg（气味的源强）
+        public static float RotRate(Thing t, float ta)
+        {
+            float f = RotF(t, ta), s = 0;
+            for (int c = 1; c <= 3; c++) s += t.C[c] * Math.Min(1, Comps.Rot[c] * f);
+            return s;
+        }
+
+        // 用力削、刻发出的声音：硬对硬响（每 kg 料、每分钟用力）
+        void CutSound(Thing target, float force)
+        {
+            if (target.At != Where.Ground) return;
+            Emit(target.Fx, target.Fy, new Signal { Sound = 55 + 5 * Math.Min(8, target.Hardness) + 10 * MathF.Log10(Math.Max(0.1f, force)), Show = 0.5f,
+                What = new Change { Of = Subject.Thing, Id = target.Id, Prop = "C" } });
+        }
+    }
+}

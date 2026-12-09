@@ -46,7 +46,7 @@ namespace Xianxia.Body
                 int e = b.XueElem[i]; if (e < 0) continue;
                 var f = w.Field[e];
                 float take = Math.Min(f[c], Math.Min(b.XueCap0[i] - b.XueFill[i], f[c] * InductK * scale));
-                if (take > 0) { w.AddQi(e, c, -take); b.XueFill[i] += take; }
+                if (take > 0) { w.AddQi(e, c, -take); b.XueFill[i] += take; Stir(b, w, take); }
                 if (b.XueFill[i] >= b.XueCap0[i] - 1e-4f) { OpenXue(b, i, rng); return; }
             }
         }

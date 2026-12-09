@@ -123,8 +123,9 @@ public static class LifeTests
         {
             var w = BTH.W; var bs = new Bodies();
             var m = BTH.Person(bs, 30, 30, 20, BTH.None(), 0);
-            T.True(BodyRules.Look(m, BTH.Person(bs, 35, 30, 20, BTH.None(), 0)) != null, "看得见");
-            T.True(BodyRules.Look(m, BTH.Person(bs, 30 + BodyRules.EyeRange + 1, 30, 20, BTH.None(), 0)) == null, "太远");
+            var lm = BTH.Person(bs, 65, 57, 20, BTH.None(), 0);   // 2a：眼睛并入感知，在整平的平地上看（视线不被地势挡）
+            T.True(BodyRules.Look(lm, BTH.Person(bs, 68, 57, 20, BTH.None(), 0), SenseTests.W) != null, "看得见");
+            T.True(BodyRules.Look(lm, BTH.Person(bs, 65 + 13, 57, 20, BTH.None(), 0), SenseTests.W) == null, "太远");
             var a = BTH.Cultivator(bs, 30, 30); var b = BTH.Cultivator(bs, 30, 30, 1, 10, 10);
             T.True(BodyRules.Probe(m, b, 5, w) == null, "凡人没神识");
             double t0 = BTH.Total(w, bs);

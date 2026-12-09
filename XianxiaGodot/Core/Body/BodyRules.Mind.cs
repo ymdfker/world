@@ -1,5 +1,5 @@
 // 身体规则 · 神识与心魔誓
-//   眼睛：范围内看得见人在哪、大致年纪（在做什么由表现层另记）；修为看不见。
+//   眼睛（2a 并入感知）：按 Sense.Perception 的视线、光、清晰度看；认得出是哪类才看得出大致年纪，认得出是谁才有 Id；修为看不见。
 //   神识：花灵气（散回天地）探查，力道 = 投入 × 神识 / 100 ÷ 距离衰减；压过护体（存量 × (1+ρ)）才看得透；对方体内有灵气就察觉。随身之物探不到。
 //   心魔誓：天道记下誓言；违背就心魔 +1（冲关成功率减半，永不消退）。发不发、守不守由人定。
 using System;
@@ -8,17 +8,19 @@ using Xianxia.Rules;
 
 namespace Xianxia.Body
 {
-    public sealed class Sight { public int Id; public float X, Y; public int Age; }
+    public sealed class Sight { public int Id; public float X, Y; public int Age; public Xianxia.Sense.Grade Grade; public float Clarity; }
     public sealed class ProbeResult { public bool Through; public bool Cultivator; public int Realm; public float CapSum, Rho; }
 
     public static partial class BodyRules
     {
-        public const float EyeRange = 12;   // 格
-
-        public static Sight Look(Body a, Body b)
+        // 看一个人：认得出是哪类（一个人）才返回；scene 可复用（同一时刻看多人时）
+        public static Sight Look(Body a, Body b, WorldField w, Xianxia.Sense.Scene scene = null)
         {
-            if (a == null || b == null || a == b || !a.Alive || !b.Alive || Dist(a, b) > EyeRange) return null;
-            return new Sight { Id = b.Id, X = b.X, Y = b.Y, Age = (int)b.Age };
+            if (a == null || b == null || a == b || !a.Alive || !b.Alive) return null;
+            float c = Xianxia.Sense.Perception.SeeBody(scene ?? new Xianxia.Sense.Scene(w), a, b, out _);
+            var g = Xianxia.Sense.Organs.GradeOf(c);
+            if (g < Xianxia.Sense.Grade.Kind) return null;
+            return new Sight { Id = g >= Xianxia.Sense.Grade.Who ? b.Id : 0, X = b.X, Y = b.Y, Age = (int)b.Age, Grade = g, Clarity = c };
         }
 
         public static float Guard(Body b) => b.Qi * (1 + b.Rho);

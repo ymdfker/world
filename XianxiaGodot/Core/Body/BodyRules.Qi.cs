@@ -2,6 +2,7 @@
 // 全部只描述「做了会怎样」；做不做、做多少由决策层定。每个函数都保持灵气守恒（天地 + 东西 + 身体）。
 using System;
 using Xianxia.Rules;
+using Xianxia.Sense;
 
 namespace Xianxia.Body
 {
@@ -54,7 +55,7 @@ namespace Xianxia.Body
             for (int e = 0; e < 5; e++) { d[e] = b.QiE[e] * f; b.QiE[e] -= d[e]; }
             return d;
         }
-        public static void Deposit(Body b, WorldField w, float[] q) { int c = b.Cell; for (int e = 0; e < 5; e++) if (q[e] > 0) w.AddQi(e, c, q[e]); }
+        public static void Deposit(Body b, WorldField w, float[] q) { int c = b.Cell; float s = 0; for (int e = 0; e < 5; e++) if (q[e] > 0) { w.AddQi(e, c, q[e]); s += q[e]; } Stir(b, w, s); }
         public static void Lose(Body b, WorldField w, float frac) => Deposit(b, w, Draw(b, b.Qi * frac));
         // 不分属性的灵气（肉身、丹田、金丹）散回：按已开容量的属性比例；没开过按天生容量；凡人均分
         public static void DepositSpread(Body b, WorldField w, float amount)
@@ -96,6 +97,7 @@ namespace Xianxia.Body
                 float take = Math.Min(f[c], Math.Min(room, f[c] * k * b.Eff[e]));
                 w.AddQi(e, c, -take); b.QiE[e] += take; got += take;
             }
+            Stir(b, w, got);
             Induct(b, w, months * focus, rng);
             b.LastGain = got;
             return got;
@@ -173,6 +175,7 @@ namespace Xianxia.Body
         {
             if (!b.Alive) return;
             b.Alive = false; b.Cause = cause; b.DeathTick = tick >= 0 ? tick : w.Tick;
+            Emit(b, w, new Signal { Sound = 50, Show = Sense.Organs.Size(b), What = new Change { Of = Subject.Body, Id = b.Id, Prop = "Alive", From = true, To = false } });
             int c = b.Cell;
             for (int e = 0; e < 5; e++) { w.AddQi(e, c, b.QiE[e]); b.QiE[e] = 0; }
             float stray = 0;
