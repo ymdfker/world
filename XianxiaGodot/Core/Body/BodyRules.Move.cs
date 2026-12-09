@@ -14,6 +14,8 @@ namespace Xianxia.Body
         public const float StepDb = 45;             // 60 kg 的人走路，1 m 处 dB
 
         public static float Mx(Body b) => b.X * WorldField.CellMeters;
+        // 把一群身体接到世界上：世界据此知道「在某人身上的东西」在哪（东西随身体走，不存位置副本）
+        public static void Bind(Bodies all, WorldField f) => f.BodyAt = id => all.Get(id) is Body b ? (Mx(b), My(b)) : ((float, float)?)null;
         public static float My(Body b) => b.Y * WorldField.CellMeters;
 
         public static void Emit(Body b, WorldField w, Signal s)

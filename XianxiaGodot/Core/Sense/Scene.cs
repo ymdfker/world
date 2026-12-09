@@ -1,4 +1,5 @@
-// 感知（阶段 2a）之场景：一次感知（某一时刻）要读的世界状态——身体、火、气味源按 160 m 分桶；光照、树冠、视线、声路。
+// 感知（阶段 2a）之场景：一次感知（某一时刻）要读的世界状态——身体按 160 m 分桶；火、气味源；光照（火光受墙、地势遮挡，多处火叠加）、树冠、视线、声路。
+//   东西的位置一律取 Matter.Pos：在身上的随持有者走；拿在手里的看得见，收在囊中的看不见（仍有气味）。
 //   只读世界；建一次，给许多感知者并行用。
 using System;
 using System.Collections.Generic;
@@ -9,7 +10,8 @@ namespace Xianxia.Sense
 {
     using Body = Xianxia.Body.Body;
 
-    public struct Smell { public float X, Y, Q; public Body Body; public Thing Thing; public string Prop; }
+    public struct Smell { public float X, Y, Q; public Body Body; public Thing Thing; public string Prop; }   // 气味源：Q kg/月
+    public struct Fire { public Thing T; public float X, Y, K; }   // K = FireK × 可燃料 kg^(2/3)
 
     // 两点之间的路上有什么
     public struct PathInfo { public bool Ground; public int Walls; public float WallDb; public float Leaf; }
@@ -29,10 +31,12 @@ namespace Xianxia.Sense
         public readonly WorldField W; public readonly Shape S;
         public readonly float SkyLight; public readonly int Month;
         public readonly (float dx, float dy) WindDir;
-        public readonly List<Thing> Fires = new List<Thing>();
-        public float MaxSmell;
+        public readonly List<Fire> Fires = new List<Fire>();
+        public readonly List<Smell> Sources = new List<Smell>();
+        public readonly Dictionary<int, List<Thing>> InHand = new Dictionary<int, List<Thing>>();   // 持有者 id → 拿在手里（看得见）的东西
         readonly Dictionary<long, List<Body>> _bodies = new Dictionary<long, List<Body>>();
-        readonly Dictionary<long, List<Smell>> _smells = new Dictionary<long, List<Smell>>();
+        readonly Dictionary<long, List<Fire>> _fires = new Dictionary<long, List<Fire>>();
+        readonly System.Collections.Concurrent.ConcurrentDictionary<long, float> _fireLit = new System.Collections.Concurrent.ConcurrentDictionary<long, float>();
         readonly float[] _leaf;
 
         public Scene(WorldField w, IEnumerable<Body> bodies = null)
@@ -45,33 +49,48 @@ namespace Xianxia.Sense
                     if (!b.Alive) continue;
                     float x = BodyRules.Mx(b), y = BodyRules.My(b);
                     Put(_bodies, x, y, b); MaxBody = Math.Max(MaxBody, Organs.Size(b));
-                    AddSmell(new Smell { X = x, Y = y, Q = ScentBody * b.Mass, Body = b });
+                    Sources.Add(new Smell { X = x, Y = y, Q = ScentBody * b.Mass, Body = b });
                 }
             if (w.Matter != null)
                 foreach (var t in w.Matter.All)
                 {
-                    if (t.At != Where.Ground || t.Sealed) continue;
-                    float x = t.Fx + 0.5f, y = t.Fy + 0.5f;
-                    if (t.Burning) { Fires.Add(t); AddSmell(new Smell { X = x, Y = y, Q = SmokeK * MathF.Pow(t.FuelMass, 2 / 3f), Thing = t, Prop = "Burning" }); }
+                    if (t.At == Where.Inside || t.Sealed) continue;
+                    var (x, y) = w.Matter.Pos(t);
+                    bool shown = t.At == Where.Ground || !t.Stowed;
+                    if (t.At == Where.Body && shown) { if (!InHand.TryGetValue(t.Holder, out var l)) InHand[t.Holder] = l = new List<Thing>(); l.Add(t); }
+                    if (t.Burning)
+                    {
+                        if (shown) { var f = new Fire { T = t, X = x, Y = y, K = FireK * MathF.Pow(t.FuelMass, 2 / 3f) }; Fires.Add(f); Put(_fires, x, y, f); }
+                        Sources.Add(new Smell { X = x, Y = y, Q = SmokeK * MathF.Pow(t.FuelMass, 2 / 3f), Thing = t, Prop = "Burning" });
+                    }
                     float rot = Matter.RotRate(t, w.Matter.AirTemp(t, Month));
-                    if (rot > 1e-4f) AddSmell(new Smell { X = x, Y = y, Q = rot, Thing = t, Prop = "C" });
+                    if (rot > 1e-4f) Sources.Add(new Smell { X = x, Y = y, Q = rot, Thing = t, Prop = "C" });
                 }
+            // 找候选用的最亮处估计：天光 + 每处火 1 m 外、加上附近别的火照到那里的光，取最大
+            float m = 0;
+            foreach (var f in Fires)
+            {
+                float l = f.K / 2; var nb = new List<Fire>(); Near(_fires, f.X, f.Y, FireReach(f.K), nb);
+                foreach (var o in nb) if (o.T != f.T) { float dx = o.X - f.X, dy = o.Y - f.Y; l += o.K / (dx * dx + dy * dy + 1); }
+                m = Math.Max(m, l);
+            }
+            MaxLight = SkyLight + m;
         }
 
-        void AddSmell(Smell s) { Put(_smells, s.X, s.Y, s); if (s.Q > MaxSmell) MaxSmell = s.Q; }
-        static void Put<TV>(Dictionary<long, List<TV>> d, float x, float y, TV v)
+        internal static void Put<TV>(Dictionary<long, List<TV>> d, float x, float y, TV v)
         {
             long k = Signals.Key((int)MathF.Floor(x / Signals.Bucket), (int)MathF.Floor(y / Signals.Bucket));
             if (!d.TryGetValue(k, out var l)) d[k] = l = new List<TV>(); l.Add(v);
         }
-        static void Near<TV>(Dictionary<long, List<TV>> d, float x, float y, float r, List<TV> into)
+        internal static void Near<TV>(Dictionary<long, List<TV>> d, float x, float y, float r, List<TV> into)
         {
             int x0 = (int)MathF.Floor((x - r) / Signals.Bucket), x1 = (int)MathF.Floor((x + r) / Signals.Bucket);
             int y0 = (int)MathF.Floor((y - r) / Signals.Bucket), y1 = (int)MathF.Floor((y + r) / Signals.Bucket);
             for (int by = y0; by <= y1; by++) for (int bx = x0; bx <= x1; bx++) if (d.TryGetValue(Signals.Key(bx, by), out var l)) into.AddRange(l);
         }
         public void BodiesNear(float x, float y, float r, List<Body> into) => Near(_bodies, x, y, r, into);
-        public void SmellsNear(float x, float y, float r, List<Smell> into) => Near(_smells, x, y, r, into);
+        // 当地风速（m/s）
+        public float Wind(float x, float y) => WindMs * Math.Max(0.1f, W.Climate != null && Shape.InFine((int)x, (int)y) ? W.Climate.WindSpeed(Shape.BigOf((int)x, (int)y), Month) : 1);
 
         // ---------- 光 ----------
         // 天光：太阳在地平线上按高度角，下去了剩星月光
@@ -80,7 +99,9 @@ namespace Xianxia.Sense
             float s = MathF.Sin(MathF.PI * (hour - 6) / 12);
             return s > 0 ? Math.Min(1, 0.02f + 3 * s) : 0.01f;
         }
-        // (x, y) 米处的光：天光 × 树冠透光 × 屋顶 + 附近的火光
+        // 火光照得到多远：亮度降到星月光的 1/100 以下就不计（比任何眼睛能借的光都弱）
+        static float FireReach(float k) => MathF.Sqrt(k / (Sky(0) * 0.01f));
+        // (x, y) 米处的光：天光 × 树冠透光 × 屋顶 + 各处火光之和（每处火到这里的路上被地势、实心构件挡住就照不到，穿树叶按叶量减弱——与看同一条视线）
         public float LightAt(float x, float y)
         {
             int fx = (int)MathF.Floor(x), fy = (int)MathF.Floor(y);
@@ -90,15 +111,33 @@ namespace Xianxia.Sense
                 l *= MathF.Exp(-Canopy(Shape.BigOf(fx, fy)));
                 if (S != null && S.RoomAt(fx, fy) > 0) l *= RoofK;
             }
-            foreach (var f in Fires)
-            {
-                float dx = f.Fx + 0.5f - x, dy = f.Fy + 0.5f - y;
-                l += FireK * MathF.Pow(f.FuelMass, 2 / 3f) / (dx * dx + dy * dy + 1);
-            }
+            if (Fires.Count > 0) l += FireLight(fx, fy);
             return l;
         }
-        // 找候选用的最亮处估计：天光 + 最旺的一处火在 1 m 外的光（火堆之间互相叠加的少见情形不计）
-        public float MaxLight { get { float m = 0; foreach (var f in Fires) m = Math.Max(m, FireK * MathF.Pow(f.FuelMass, 2 / 3f) / 2); return SkyLight + m; } }
+        // 某细格（中心、离地 1 m）收到的火光，按细格缓存（同一场景里许多感知者共用）
+        float FireLight(int fx, int fy)
+        {
+            long key = ((long)fy << 32) | (uint)fx;
+            if (_fireLit.TryGetValue(key, out float v)) return v;
+            float x = fx + 0.5f, y = fy + 0.5f, z = Ground(x, y) + 1, l = 0;
+            var nb = new List<Fire>(); Near(_fires, x, y, _fireReachMax, nb);
+            foreach (var f in nb)
+            {
+                float dx = f.X - x, dy = f.Y - y, d2 = dx * dx + dy * dy, e = f.K / (d2 + 1);
+                if (d2 > FireReach(f.K) * FireReach(f.K)) continue;
+                if ((int)MathF.Floor(f.X) != fx || (int)MathF.Floor(f.Y) != fy)
+                {
+                    var p = Path(f.X, f.Y, Ground(f.X, f.Y) + 0.5f, x, y, z);
+                    if (p.Ground || p.Walls > 0) continue;
+                    e *= MathF.Exp(-p.Leaf);
+                }
+                l += e;
+            }
+            _fireLit[key] = l; return l;
+        }
+        float _fireReachMax => _frm ??= ComputeReach(); float? _frm;
+        float ComputeReach() { float r = 0; foreach (var f in Fires) r = Math.Max(r, FireReach(f.K)); return r; }
+        public float MaxLight;   // 找候选用的最亮处估计（含多处火叠加）
         public float MaxBody = 0.1f;   // 场景里最大的身体（米），定找候选的范围
 
         // 高过人眼的植物的叶量（Biota 遮光同一算法 LeafK × 干重 / 面积）

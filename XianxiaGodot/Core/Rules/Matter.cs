@@ -38,7 +38,8 @@ namespace Xianxia.Rules
         public readonly float[] Qi = new float[5];
         public float Temp = 15, Block, Cook;
         public bool Burning, Sealed;               // Sealed：所在容器密封（没有空气）
-        public Where At; public int Fx, Fy, Holder;
+        public Where At; public int Fx, Fy, Holder;   // Fx, Fy 只对地上的东西有意义；在身上的东西的位置由持有者推出（Matter.Pos），不存副本
+        public bool Stowed;                        // 在身上时：false 拿在手里（看得见），true 收在囊中（看不见）
 
         public float Mass { get { float s = 0; for (int k = 0; k < Comps.N; k++) s += C[k]; return s; } }
         public float Dry => Mass - C[(int)Comp.Water];
@@ -51,7 +52,7 @@ namespace Xianxia.Rules
         public float Strength => Weighted(Comps.Strong) * (0.1f + 0.9f * Block);
         public float Digestible => (C[2] + C[3]) * (0.5f + 0.5f * Cook);
         float Weighted(float[] p) { float d = Dry; if (d <= 0) return 0; float s = 0; for (int k = 1; k < Comps.N; k++) s += C[k] * p[k]; return s / d; }
-        public Thing CopyState() { var t = new Thing { Temp = Temp, Block = Block, Cook = Cook, Sealed = Sealed, At = At, Fx = Fx, Fy = Fy, Holder = Holder }; return t; }
+        public Thing CopyState() { var t = new Thing { Temp = Temp, Block = Block, Cook = Cook, Sealed = Sealed, At = At, Fx = Fx, Fy = Fy, Holder = Holder, Stowed = Stowed }; return t; }
     }
 
     public sealed partial class Matter
@@ -72,6 +73,14 @@ namespace Xianxia.Rules
             foreach (var (c, kg) in parts) t.C[(int)c] += kg;
             return Add(t);
         }
+        // 东西在哪（米）：地上按所在细格；在身上就是持有者的位置（随身体走）。持有者找不到（死了、没接上）就退回最后的交接处
+        public (float x, float y) Pos(Thing t)
+        {
+            if (t.At != Where.Ground && t.Holder != 0 && _f?.BodyAt != null && _f.BodyAt(t.Holder) is (float, float) p) return p;
+            return (t.Fx + 0.5f, t.Fy + 0.5f);
+        }
+        public (int fx, int fy) Cell(Thing t) { var (x, y) = Pos(t); return (Math.Clamp((int)MathF.Floor(x), 0, Shape.FW - 1), Math.Clamp((int)MathF.Floor(y), 0, Shape.FH - 1)); }
+
         public IEnumerable<Thing> At(int fx, int fy) => All.Where(t => t.At == Where.Ground && t.Fx == fx && t.Fy == fy);
 
         // 合并：b 并进 a。质量、灵气相加；温度按热容加权；成块、熟化按量加权
@@ -153,12 +162,13 @@ namespace Xianxia.Rules
         // 东西所在处的气温：屋里用屋温，否则用当地气温
         public float AirTemp(Thing t, int month)
         {
-            int big = Shape.BigOf(t.Fx, t.Fy);
-            int room = S != null ? S.RoomAt(t.Fx, t.Fy) : 0;
+            var (fx, fy) = Cell(t);
+            int big = Shape.BigOf(fx, fy);
+            int room = S != null ? S.RoomAt(fx, fy) : 0;
             if (room > 0) return S.RoomTemp(room);
             return Cl.Temp(big, month, _f.Anomaly != null ? _f.Anomaly[big] : 0);
         }
-        bool InRoom(Thing t) => S != null && S.RoomAt(t.Fx, t.Fy) > 0;
-        float WaterDepth(Thing t) { var p = S?.Get(Shape.BigOf(t.Fx, t.Fy)); return p != null ? p.Depth[Shape.LocalOf(t.Fx, t.Fy)] : 0; }
+        bool InRoom(Thing t) { var (fx, fy) = Cell(t); return S != null && S.RoomAt(fx, fy) > 0; }
+        float WaterDepth(Thing t) { var (fx, fy) = Cell(t); var p = S?.Get(Shape.BigOf(fx, fy)); return p != null ? p.Depth[Shape.LocalOf(fx, fy)] : 0; }
     }
 }

@@ -41,8 +41,8 @@ namespace Xianxia.Rules
         // 用力削、刻发出的声音：硬对硬响（每 kg 料、每分钟用力）
         void CutSound(Thing target, float force)
         {
-            if (target.At != Where.Ground) return;
-            Emit(target.Fx, target.Fy, new Signal { Sound = 55 + 5 * Math.Min(8, target.Hardness) + 10 * MathF.Log10(Math.Max(0.1f, force)), Show = 0.5f,
+            var (cx, cy) = Cell(target);
+            Emit(cx, cy, new Signal { Sound = 55 + 5 * Math.Min(8, target.Hardness) + 10 * MathF.Log10(Math.Max(0.1f, force)), Show = 0.5f,
                 What = new Change { Of = Subject.Thing, Id = target.Id, Prop = "C" } });
         }
     }

@@ -110,14 +110,16 @@ namespace Xianxia.Rules
                 var at = new Dictionary<long, List<(Thing t, float c)>>();
                 foreach (var t in Matter.All)
                 {
-                    if (t.At != Where.Ground || !pidx2.TryGetValue(BigOf(t.Fx, t.Fy), out int pi)) continue;
+                    if (t.At == Where.Inside) continue;
+                    var (tx, ty) = Matter.Cell(t);                    // 身上的东西在持有者所在格
+                    if (!InFine(tx, ty) || !pidx2.TryGetValue(BigOf(tx, ty), out int pi)) continue;
                     float ct = Matter.Capacity(t, e); if (ct <= 0) continue;
-                    tq.Add((pi, LocalOf(t.Fx, t.Fy), t, ct));
-                    long key = ((long)t.Fy << 32) | (uint)t.Fx; if (!at.TryGetValue(key, out var l)) at[key] = l = new List<(Thing, float)>(); l.Add((t, ct));
+                    tq.Add((pi, LocalOf(tx, ty), t, ct));
+                    long key = ((long)ty << 32) | (uint)tx; if (!at.TryGetValue(key, out var l)) at[key] = l = new List<(Thing, float)>(); l.Add((t, ct));
                 }
                 foreach (var (_, _, t, ct) in tq)
                     foreach (var (dx, dy) in new[] { (1, 0), (0, 1) })
-                        if (at.TryGetValue(((long)(t.Fy + dy) << 32) | (uint)(t.Fx + dx), out var nb))
+                        if (Matter.Cell(t) is var (tx, ty) && at.TryGetValue(((long)(ty + dy) << 32) | (uint)(tx + dx), out var nb))
                             foreach (var (o, co) in nb)
                                 cp.Add((t, ct, o, co, Math.Min(1f, ContactK * Math.Min(Matter.Affinity(t, e), Matter.Affinity(o, e)))));   // k ≤ 1：成对交换不过冲
             }

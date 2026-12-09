@@ -62,6 +62,8 @@ namespace Xianxia.Rules
         public Mulberry32 Rng;
         public long Tick;
         public float Hour = 12;                    // 2a：一天中的时刻（0–24）。月步进之下的时刻由调用方定（意志层接入前由测试设）
+        public System.Func<int, (float x, float y)?> BodyAt;   // 身体 id → 位置（米）；由身体那一侧接上（BodyRules.Bind），东西在身上时据此推出位置
+        public readonly Xianxia.Sense.Air Air = new Xianxia.Sense.Air();   // 2a：空气里飘着的气味（随风飘、散开、消退）
         public readonly Xianxia.Sense.Signals Signals = new Xianxia.Sense.Signals();   // 2a：物理变化发出的瞬时信号   // 1 tick = 1 个月（由 WorldSim 推进）
         public int Month => (int)(Tick % 12) + 1;
         public int Year => (int)(Tick / 12);
@@ -150,6 +152,7 @@ namespace Xianxia.Rules
         {
             int m = Month;
             Signals.Clear();                                   // 上个月的瞬时信号散尽
+            Air.Clear();                                       // 一个月前的气味早已散尽（寿命以小时计）
             if (m == 1) { int yr = Year; Par.For(0, Anomaly.Length, i => Anomaly[i] = Climate.YearAnomaly(yr, i % GW, i / GW)); }
             if (Shape != null && Shape.RerouteDirty) { Water.Reroute(); Shape.RerouteDirty = false; }   // 有人改了地势：重算流向
             Water.Step(m, Year);

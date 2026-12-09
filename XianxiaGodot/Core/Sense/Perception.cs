@@ -1,7 +1,8 @@
 // 感知（阶段 2a）之规则：信号传到感官，过阈值就收到。
 //   光：看见 = 眼力 × 目标处的光 × 目标大小 / 距离 × 树叶透光；地势或实心构件挡住就看不见。
 //   声：收到的声级 = 1 m 处声级 − 20 lg 距离 − AirDb × 距离 − 墙（按材料 dB）− 地势绕射；清晰度 = 超出听阈的振幅比。睡着的人听到了就醒（惊醒）。
-//   味：顺风成羽流——下风处浓度 = 源强 /（风速 × σ²）× 横向高斯，σ = 1 + 0.25 × 顺风距离；上风只剩几米内的扩散；墙按空气透过率 WallPerm。
+//   味：读空气里飘着的烟团（Air）——每个源的烟团浓度相加；烟团与鼻子之间隔墙按 WallPerm。源没了，余味还在，飘散后才没。
+//   东西：拿在手里的随持有者看得见（看清了知道谁拿着什么），收在囊中的看不见。
 //   灵气扰动：只有神识收得到；强度 = 扰动量 × 神识 / 100 ÷ 距离衰减（与神识探查同一衰减）；实心构件、地势按 WallPerm 挡（与灵气的形状一致）。
 using System;
 using System.Collections.Generic;
@@ -51,15 +52,24 @@ namespace Xianxia.Sense
                     var g = Organs.GradeOf(c);
                     into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = c, Grade = g, Body = true,
                         Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Who = g >= Grade.Who ? b.Id : 0 });
+                    // 手里拿着的东西：与身体同一条视线，清晰度按大小比
+                    if (sc.InHand.TryGetValue(b.Id, out var held))
+                        foreach (var t in held)
+                        {
+                            float ct = c * Matter.Size(t) / Organs.Size(b); if (ct < 1) continue;
+                            var gt = Organs.GradeOf(ct);
+                            into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = ct, Grade = gt,
+                                What = State(new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", To = b.Id }, gt) });
+                        }
                 }
                 foreach (var f in sc.Fires)
                 {
-                    float fx = f.Fx + 0.5f, fy = f.Fy + 0.5f, d = Math.Max(0.5f, Dist(mx, my, fx, fy));
-                    float c = eye * sc.LightAt(fx, fy) * Matter.Size(f) / d; if (c < 1) continue;
+                    float fx = f.X, fy = f.Y, d = Math.Max(0.5f, Dist(mx, my, fx, fy));
+                    float c = eye * sc.LightAt(fx, fy) * Matter.Size(f.T) / d; if (c < 1) continue;
                     var p = sc.Path(mx, my, mz, fx, fy, sc.Ground(fx, fy) + 0.3f); if (p.Ground || p.Walls > 0) continue;
                     c *= MathF.Exp(-p.Leaf); if (c < 1) continue;
                     var g = Organs.GradeOf(c);
-                    into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = fx, Y = fy, Clarity = c, Grade = g, What = State(new Change { Of = Subject.Thing, Id = f.Id, Prop = "Burning", To = true }, g) });
+                    into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = fx, Y = fy, Clarity = c, Grade = g, What = State(new Change { Of = Subject.Thing, Id = f.T.Id, Prop = "Burning", To = true }, g) });
                 }
                 if (sc.S != null) SeeTraces(sc, me, eye, mx, my, mz, into);
             }
@@ -104,20 +114,26 @@ namespace Xianxia.Sense
             }
 
             // ---------- 闻 ----------
-            if (nose > 0 && sc.MaxSmell > 0)
+            if (nose > 0 && w.Air.Count > 0)
             {
-                float u = Scene.WindMs * Math.Max(0.1f, w.Climate != null && Shape.InFine((int)mx, (int)my) ? w.Climate.WindSpeed(Shape.BigOf((int)mx, (int)my), sc.Month) : 1);
-                float sig = MathF.Sqrt(sc.MaxSmell * nose / (u * Organs.NoseFloor)), r = Math.Min(3000, (sig - 1) / 0.25f + 10);
-                var sm = new List<Smell>(); sc.SmellsNear(mx, my, r, sm);
-                foreach (var s in sm)
+                var puffs = new List<Puff>(); w.Air.Near(mx, my, puffs);
+                var by = new Dictionary<object, (float conc, Puff top, float best)>();
+                foreach (var pf in puffs)
                 {
-                    if (s.Body == me) continue;
-                    float conc = Plume(s.Q, s.X, s.Y, mx, my, sc.WindDir, u), c = conc * nose / Organs.NoseFloor;
-                    if (c < 1) continue;
-                    var p = sc.Path(mx, my, mz, s.X, s.Y, sc.Ground(s.X, s.Y) + 0.5f);
-                    c *= MathF.Pow(Shape.WallPerm, p.Walls); if (c < 1) continue;
+                    if (pf.Body == me) continue;
+                    float conc = pf.At(mx, my); if (conc * nose < Organs.NoseFloor * 1e-3f) continue;
+                    object k = pf.Body != null ? pf.Body : (object)(pf.Thing, pf.Prop);
+                    by.TryGetValue(k, out var e);
+                    if (conc > e.best) { e.top = pf; e.best = conc; }
+                    e.conc += conc; by[k] = e;
+                }
+                foreach (var (conc0, s, _) in by.Values)
+                {
+                    float c = conc0 * nose / Organs.NoseFloor; if (c < 1) continue;
+                    var p = sc.Path(mx, my, mz, s.X, s.Y, sc.Ground(s.X, s.Y) + 0.5f);   // 鼻子与最浓那团之间隔着墙
+                    float perm = MathF.Pow(Shape.WallPerm, p.Walls), conc = conc0 * perm; c *= perm; if (c < 1) continue;
                     var g = Organs.GradeOf(c);
-                    var pc = new Percept { Tick = w.Tick, By = Channel.Scent, X = s.X, Y = s.Y, Level = conc, Clarity = c, Grade = g };
+                    var pc = new Percept { Tick = w.Tick, By = Channel.Scent, X = s.Ox, Y = s.Oy, Level = conc, Clarity = c, Grade = g };
                     if (s.Body != null) { pc.Body = true; if (g >= Grade.Kind) pc.Kind = s.Body.Species; if (g >= Grade.Who) pc.Who = s.Body.Id; }
                     else pc.What = State(new Change { Of = Subject.Thing, Id = s.Thing.Id, Prop = s.Prop }, g);
                     into.Add(pc);
@@ -132,18 +148,6 @@ namespace Xianxia.Sense
             var r = new List<Percept>[who.Count];
             Par.For(0, who.Count, i => r[i] = Of(sc, who[i]));
             return r;
-        }
-
-        // 下风处的浓度（源强 kg/月；风向是风吹去的方向）
-        public static float Plume(float q, float sx, float sy, float x, float y, (float dx, float dy) wind, float u)
-        {
-            float rx = x - sx, ry = y - sy, along = rx * wind.dx + ry * wind.dy, d = MathF.Sqrt(rx * rx + ry * ry);
-            if (along > 0)
-            {
-                float cross2 = Math.Max(0, d * d - along * along), sg = 1 + 0.25f * along;
-                return q / (u * sg * sg) * MathF.Exp(-cross2 / (2 * sg * sg));
-            }
-            return q / u * MathF.Exp(-d / 2);   // 上风：只有几米内的扩散
         }
 
         static Percept FromSignal(Signal s, Channel by, float level, float c, long tick, bool sound)

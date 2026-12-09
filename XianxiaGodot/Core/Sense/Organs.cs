@@ -16,7 +16,7 @@ namespace Xianxia.Sense
         public const float EarFloor = 20;     // 耳：野外底噪下刚能听见的声级 dB
         public const float SleepEar = 30;     // 睡着耳朵再钝这么多 dB
         public const float SleepNose = 0.1f;  // 睡着鼻子的倍数
-        public const float NoseFloor = 1.5e-3f;   // 鼻：刚能闻到的气味浓度（kg/月 ÷ (m/s · m²)）
+        public const float NoseFloor = 1.8e-10f;  // 鼻：刚能闻到的气味浓度（kg/m³）
         public const float QiFloor = 0.01f;   // 神识：刚能察觉的灵气扰动（量 × 神识 / 100 ÷ 距离衰减）
         public const float KindAt = 3, WhoAt = 10;
 

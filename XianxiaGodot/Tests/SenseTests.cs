@@ -16,7 +16,7 @@ public static class SenseTests
         get
         {
             if (_w != null) return _w;
-            _w = new WorldField { Seed = 6 }; _w.Init();
+            _w = new WorldField { Seed = 6 }; _w.Init(); BodyRules.Bind(Bs, _w);
             for (int y = 55; y <= 65; y++) for (int x = 60; x <= 140; x++) { _w.Terrain.SetHeight(x, y, 100); _w.Terrain.Soil[WorldField.Idx(x, y)] = 1; }
             return _w;
         }
@@ -24,6 +24,8 @@ public static class SenseTests
     static readonly Bodies Bs = new Bodies();
     static Body At(float mx, float my) => BTH.Person(Bs, mx / 10, my / 10, 25, BTH.None(), 0);
     static List<Percept> Sense(Body me, IEnumerable<Body> all = null) => Perception.Of(new Scene(W, all ?? Bs.All), me);
+    // 让空气过 n 步、每步 dt 秒（气味放出、飘、散）
+    static void Breathe(int n, float dt = 5) { for (int k = 0; k < n; k++) W.Air.Step(new Scene(W, Bs.All), dt); }
 
     public static void Register()
     {
@@ -76,15 +78,79 @@ public static class SenseTests
             var corpse = w.Matter.Make(900, 600, (Comp.Fat, 8), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
             var down = At(900.5f + 30 * wx, 600.5f + 30 * wy); var up = At(900.5f - 30 * wx, 600.5f - 30 * wy);
             float C(Body me) => Sense(me).Where(p => p.By == Channel.Scent && p.What != null || (p.By == Channel.Scent && !p.Body && p.X == 900.5f)).Select(p => p.Clarity).DefaultIfEmpty(0).Max();
+            w.Air.Clear(); Breathe(12);
             float c0 = C(down);
             T.True(c0 >= 1, $"下风 30 m 闻得到：{c0:F2}");
             T.Eq(0f, C(up), "上风 30 m 闻不到");
             float q0 = Matter.RotRate(corpse, w.Matter.AirTemp(corpse, w.Month));
             for (int k = 0; k < 4; k++) { w.Matter.StepMonth(w.Month); w.Tick++; }
             float q4 = w.Matter.All.Contains(corpse) ? Matter.RotRate(corpse, w.Matter.AirTemp(corpse, w.Month)) : 0;
-            w.Tick = 5; float c4 = C(down);
+            w.Tick = 5; w.Air.Clear(); Breathe(12); float c4 = C(down);
             T.True(q4 < 0.3f * q0 && c4 < 0.5f * c0, $"四个月后淡了：源强 {q0:F2}→{q4:F2}，清晰度 {c0:F1}→{c4:F1}");
-            w.Matter.Remove(corpse); down.Alive = false; up.Alive = false;
+            w.Matter.Remove(corpse); down.Alive = false; up.Alive = false; w.Air.Clear();
+        });
+
+        T.Case("感知·余味：气味在空气里——拿走尸体，下风处下一步还闻得到，过一阵才没；上风仍闻不到", () =>
+        {
+            var w = W; w.Tick = 5; w.Hour = 12; w.Air.Clear();
+            var (wx, wy) = Climate.WindDir(w.Month);
+            var corpse = w.Matter.Make(1000, 620, (Comp.Fat, 8), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
+            var down = At(1000.5f + 30 * wx, 620.5f + 30 * wy); var up = At(1000.5f - 30 * wx, 620.5f - 30 * wy);
+            float C(Body me) => Sense(me).Where(p => p.By == Channel.Scent && !p.Body && p.What != null && p.What.Id == corpse.Id || p.By == Channel.Scent && !p.Body && p.X == 1000.5f).Select(p => p.Clarity).DefaultIfEmpty(0).Max();
+            Breathe(12);
+            float c0 = C(down);
+            T.True(c0 >= 1 && C(up) == 0, $"有尸体：下风闻得到 {c0:F1}，上风闻不到");
+            w.Matter.Remove(corpse);
+            Breathe(1, 2);
+            float c1 = C(down);
+            T.True(c1 >= 1, $"拿走后 2 秒：下风还闻得到 {c1:F1}");
+            T.Eq(0f, C(up), "上风仍闻不到");
+            Breathe(60);
+            T.Eq(0f, C(down), "五分钟后：散尽了");
+            down.Alive = false; up.Alive = false; w.Air.Clear();
+        });
+
+        T.Case("感知·火光被墙挡：墙后的火照不亮这边；空地上的火照得亮；两处火相加", () =>
+        {
+            var w = W; w.Hour = 0; w.Signals.Clear();
+            var a = At(700.5f, 560.5f); var b = At(708.5f, 560.5f);
+            float dark = Perception.SeeBody(new Scene(w, Bs.All), a, b, out float l0);
+            var fire = w.Matter.Make(712, 560, (Comp.Fiber, 5)); fire.Burning = true;
+            float open = Perception.SeeBody(new Scene(w, Bs.All), a, b, out float l1);
+            T.True(dark < 1 && open >= Organs.KindAt, $"空地上的火照亮了人：{dark:F2} → {open:F2}");
+            for (int y = 555; y <= 565; y++) T.True(w.Shape.Place(710, y, PartKind.Wall, Mat.Wood), "砌墙");
+            var sc = new Scene(w, Bs.All);
+            float walled = Perception.SeeBody(sc, a, b, out float l2);
+            T.True(walled < 1 && l2 < 2 * l0 + 1e-4f, $"火在墙后：这边不亮（光 {l2:F4}，清晰度 {walled:F2}）");
+            T.True(sc.LightAt(712.5f, 562.5f) > 10 * l2, "墙那边是亮的");
+            var f2 = w.Matter.Make(707, 562, (Comp.Fiber, 5)); f2.Burning = true;
+            var sc2 = new Scene(w, Bs.All);
+            float one = sc2.LightAt(707.5f, 560.5f);
+            var f3 = w.Matter.Make(707, 559, (Comp.Fiber, 5)); f3.Burning = true;
+            var sc3 = new Scene(w, Bs.All);
+            T.True(sc3.LightAt(707.5f, 560.5f) > 1.8f * one, "两处火叠加");
+            float k5 = Scene.FireK * MathF.Pow(5, 2 / 3f);
+            T.True(sc3.MaxLight >= sc3.SkyLight + k5 / 2 + k5 / 10 - 1e-3f, $"最亮处估计含叠加：{sc3.MaxLight:F2}");
+            foreach (var t in new[] { fire, f2, f3 }) w.Matter.Remove(t);
+            a.Alive = false; b.Alive = false; w.Hour = 12;
+        });
+
+        T.Case("感知·东西随身：拿起的东西位置就是持有者的位置，走到哪带到哪；手里拿的看得见，收进囊里看不见", () =>
+        {
+            var w = W; w.Hour = 12; w.Signals.Clear(); w.Air.Clear();
+            var a = At(760.5f, 580.5f); var c = At(796.5f, 580.5f);
+            var t = w.Matter.Make(760, 580, (Comp.Sugar, 0.7f), (Comp.Fiber, 0.15f), (Comp.Water, 0.15f));
+            w.Matter.Hand(t, Where.Body, a.Id, 760, 580);
+            BodyRules.Walk(a, w, 79.5f, 58.05f);
+            var (px, py) = w.Matter.Pos(t);
+            T.True(Math.Abs(px - BodyRules.Mx(a)) < 1e-3f && Math.Abs(py - BodyRules.My(a)) < 1e-3f, $"东西在持有者处：({px:F1},{py:F1}) vs ({BodyRules.Mx(a):F1},{BodyRules.My(a):F1})");
+            T.True(Math.Abs(BodyRules.Mx(a) - 760.5f) > 20, "持有者确实走远了");
+            w.Signals.Clear();
+            bool Sees() => Sense(c).Any(p => p.By == Channel.Light && p.What != null && p.What.Id == t.Id && p.What.Prop == "Holder" && (int)p.What.To == a.Id);
+            T.True(Sees(), "新地方旁边的人看见他手里拿着它");
+            t.Stowed = true;
+            T.True(!Sees(), "收进囊里就看不见");
+            a.Alive = false; c.Alive = false; w.Matter.Remove(t);
         });
 
         T.Case("感知·痕迹：脚印看得见、下雨就淡、数月消失；挖土痕迹比脚印久", () =>
@@ -131,7 +197,7 @@ public static class SenseTests
             var a = At(660.5f, 610.5f); var b = At(661.5f, 610.5f); var c = At(663.5f, 610.5f); var far = At(690.5f, 610.5f);
             var t = BTH.Grain(Bs, a, 1); w.Matter.Add(t);
             w.Matter.Hand(t, Where.Body, b.Id, 661, 610);
-            var ps = Sense(c).Where(p => p.What != null && p.What.Prop == "Holder").ToList();
+            var ps = Sense(c).Where(p => p.What != null && p.What.Prop == "Holder" && p.What.From != null).ToList();   // 换手（From→To）；手里拿着的状态 From 为空
             T.True(ps.Count == 1 && (int)ps[0].What.From == a.Id && (int)ps[0].What.To == b.Id && ps[0].What.Id == t.Id, "近处看清：物 X 的持有者 A→B");
             T.True(typeof(Thing).GetField("Holder") != null, "Prop 是东西的物理属性");
             T.True(typeof(Percept).GetFields().All(f => f.FieldType != typeof(string)), "感知结果里没有标签字段");
@@ -166,14 +232,18 @@ public static class SenseTests
             var fires = new List<Thing>();
             for (int k = 0; k < 20; k++) { var p = bs.All[k * 37]; var f = w.Matter.Make((int)BodyRules.Mx(p) + 2, (int)BodyRules.My(p), (Comp.Fiber, 5)); f.Burning = true; fires.Add(f); }
             foreach (var p in bs.All) { BodyRules.Walk(p, w, p.X + 0.1f, p.Y); BodyRules.Speak(p, w, null, 60); }
+            var sa = Stopwatch.StartNew();
+            w.Air.Clear(); for (int k = 0; k < 6; k++) w.Air.Step(new Scene(w, bs.All), 5);
+            sa.Stop();
             var sw = Stopwatch.StartNew();
             var sc = new Scene(w, bs.All);
             var all = Perception.All(sc, bs.All);
             sw.Stop();
             int n = all.Sum(l => l.Count);
+            Console.WriteLine($"      空气 6 步：{sa.ElapsedMilliseconds} ms，{w.Air.Count} 团");
             Console.WriteLine($"      感知：1000 人、{w.Signals.Count} 个信号、20 处火：{sw.ElapsedMilliseconds} ms，共 {n} 条（人均 {n / 1000.0:F1}）");
             foreach (var f in fires) w.Matter.Remove(f);
-            w.Signals.Clear();
+            w.Signals.Clear(); w.Air.Clear();
             T.True(sw.ElapsedMilliseconds < 3000, $"< 3000 ms：{sw.ElapsedMilliseconds}");
         });
     }
