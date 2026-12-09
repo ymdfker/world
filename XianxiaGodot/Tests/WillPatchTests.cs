@@ -62,7 +62,7 @@ public static class WillPatchTests
                 Console.WriteLine($"      一年：婴儿哭 {cried} 月，吃奶 {milk} 月（哭的月里喂 {cryMilk}）；孤儿 {(orphan.Alive ? "活" : "死")}，哭过 {p.CryCount(orphan.Id)} 回");
                 T.True(baby.Alive && milk >= 10, "母亲喂奶，婴儿活");
                 T.True(cried > 0 && cryMilk >= cried * 0.8f, "哭了就喂");
-                T.True(!orphan.Alive, "无人喂的婴儿饿死（近处没人，哭也白哭：不哭）");
+                T.True(!orphan.Alive && p.CryCount(orphan.Id) > 0, "无人喂的婴儿哭过、饿死");
             }
         });
         T.Case("意志补丁·3 挑壮、能养的配对；双方同意才成；养不起时少生", () =>

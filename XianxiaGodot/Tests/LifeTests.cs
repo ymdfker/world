@@ -31,7 +31,12 @@ public static class LifeTests
             var far = BTH.Person(bs, 40, 30, 30, BTH.None(), 0); g2.Holder = far.Id;
             T.Near(0, BodyRules.Feed(far, baby, g2, 5, w), 1e-9, "隔得远");
             g2.Holder = a.Id;
-            for (int m = 0; m < 6; m++) { T.Near(7, BodyRules.Feed(a, baby, g2, 7, w), 1e-4, "喂"); BodyRules.Month(baby, w, bs, rng); }
+            a.Female = true; a.LactUntil = w.Tick + 1;
+            for (int m = 0; m < 6; m++)
+            {
+                T.Near(1, BodyRules.Feed(a, baby, g2, 1, w), 1e-4, "喂（半岁约 6 kg，胃只装得下两三 kg 干食）");
+                a.Milked = 0; T.True(BodyRules.Nurse(a, baby, 4, w.Tick) > 0, "喂奶"); BodyRules.Month(baby, w, bs, rng);   // 母亲一月出奶另记
+            }
             T.True(baby.Alive, "喂着就活");
         });
         T.Case("生理·肠胃上限：一月最多吞 GutK × 体重 kg 干食，吞不下的留在世界里；多吃只补储备到上限", () =>

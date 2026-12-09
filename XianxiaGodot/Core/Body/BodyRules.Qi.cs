@@ -40,6 +40,7 @@ namespace Xianxia.Body
             b.Female = rng() < 0.5;
             b.Drive = Drive.Roll(Drive.Human, rng);
             b.Life = R(rng, MortalLifeMin, MortalLifeMax);
+            if (age < GrowUp) b.Mass = Grown(age);   // 人（动物另由 Beast 定身量）
             b.Reserve = (age <= 0 ? NewbornReserve : ReserveMonths) * Need(b);   // 初生只有几天的底子
             b.ProtRes = ProtResMonths * ProtNeed(b);
             return all != null ? all.Add(b) : b;

@@ -9,6 +9,8 @@ namespace Xianxia.Body
     {
         public const float Reach = 1.5f;              // 一格之内：喂、同房
         public const float ReserveMonths = 1.5f, NewbornReserve = 0.1f;
+        public const float NewbornMass = 3.5f, GrowUp = 16;   // 初生约 3.5 kg，十六岁长成
+        public static float Grown(float age) => age >= GrowUp ? QiRules.BodyMass : NewbornMass + (QiRules.BodyMass - NewbornMass) * Math.Max(0, age) / GrowUp;
         public const float NeedAdult = 12, NeedChild = 6, NeedInfant = 4;   // 每月可消化物 kg
         public const float MilkMax = 4;
         // 肠胃物理：胃装得下的 ∝ 体重，一个月排空次数有限 → 每月最多吞下 GutK × 体重 kg 干食；吞不下的留在世界里，没有「不饿」的意志。
@@ -160,6 +162,7 @@ namespace Xianxia.Body
             Absorb(b, f, 1, focus, rng);
             Heal(b); HealBody(b);
             b.Age += 1f / 12;
+            if (b.Species < 0 && b.Age - 1f / 12 < GrowUp) b.Mass = Grown(b.Age);   // 长身体
             if (b.Age >= b.Life) { Die(b, f, "old"); return null; }
             Metabolize(b, f);
             if (!b.Alive) return null;

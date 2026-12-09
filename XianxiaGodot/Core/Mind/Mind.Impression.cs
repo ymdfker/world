@@ -27,6 +27,12 @@ namespace Xianxia.Cognition
         public void Chance(int who, int sit, float w) { if (who != 0 && who != Me) Imp(who).Chances[sit] += w; }
         public void Saw(int who, Effect e, int sit, float w) { if (who != 0 && who != Me) Imp(who).Did[(int)e][sit] += w; }
 
+        // 生来的印象（先验）：当作已见过 n 回机会、其中 p 成做了 e；之后照常被经历改写、淡去
+        public void Innate(int who, Effect e, float p, float n)
+        //   只记在「我比他弱」的情境（婴孩对大人）
+        { var i = Imp(who); foreach (var s in new[] { Impression.SitOf(false, true), Impression.SitOf(true, true) }) { i.Chances[s] += n / 2; i.Did[(int)e][s] += p * n / 2; } }
+        public const float InnateHelp = 0.5f, InnateN = 2;   // 婴孩生来：同类大人听见哭，约一半肯给
+
         // 预测 who 在此情境下对一个人做出 e 的概率（先按情境算，样本少时向总体、再向先验收缩）
         public float Predict(int who, Effect e, bool others, bool meWeaker)
         {

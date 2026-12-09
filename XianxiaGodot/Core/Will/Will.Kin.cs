@@ -89,7 +89,7 @@ namespace Xianxia.Volition
         }
 
         public const double CrySec = 60;
-        // 哭：近处血亲听见、给我的把握（他平时给人东西的频率；生人先验）× 我得他能给的（有奶 = 奶，否则他身上最好的一件）
+        // 哭：近处血亲（没有就按同类先验）听见、给我的把握（他平时给人东西的频率；生人先验）× 我得他能给的（有奶 = 奶，否则他身上最好的一件）
         public Plan Cry(long tick)
         {
             Prep(tick);
@@ -102,6 +102,14 @@ namespace Xianxia.Volition
                 foreach (var l in StockOf(k)) g = Math.Max(g, GainAdd(_v, _stock, l));
                 if (g <= 0) continue;
                 best = Math.Max(best, Others.Expect(this, k, Effect.Out, false, false, tick) * g);
+            }
+            // 近处没记得的血亲：按对同类的印象（婴孩生来有先验，经历照常改；没有这印象就不指望）估「附近有同类听见、肯给一口」
+            int key = Mind.KindKey(B.Species);
+            if (best <= 0 && M.Of(key) != null)
+            {
+                float g = GainAdd(_v, _stock, Milk(_v.N));
+                float weak = Math.Clamp(1 - Stamina.Fmax(B) / Stamina.F0, 0, 1);   // 我比一个寻常大人弱多少（本体感的力）
+                best = weak * M.Predict(key, Effect.Out, false, true) * g;          // 先验记在「我比他弱」的情境，按弱多少连续加权
             }
             if (best <= 0) return null;
             var p = new Plan { Gain = best };

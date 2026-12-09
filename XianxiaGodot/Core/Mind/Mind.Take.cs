@@ -137,7 +137,15 @@ namespace Xianxia.Cognition
         public int Count => _m.Count;
         public Mind Of(Xianxia.Body.Body b)
         {
-            lock (_m) { if (!_m.TryGetValue(b.Id, out var m)) _m[b.Id] = m = new Mind(b.Id, b.Species < 0 ? MindParams.Human : MindParams.Beast); return m; }
+            lock (_m)
+            {
+                if (!_m.TryGetValue(b.Id, out var m))
+                {
+                    _m[b.Id] = m = new Mind(b.Id, b.Species < 0 ? MindParams.Human : MindParams.Beast);
+                    if (b.Species < 0 && b.Age < 1f / 12) m.Innate(Mind.KindKey(b.Species), Effect.Out, Mind.InnateHelp, Mind.InnateN);   // 刚出生就有的先验
+                }
+                return m;
+            }
         }
         public Mind Get(int id) { lock (_m) return _m.TryGetValue(id, out var m) ? m : null; }
         public IEnumerable<Mind> All => _m.Values;
