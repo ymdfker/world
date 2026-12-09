@@ -23,10 +23,22 @@ namespace Xianxia.Act
         // 排一段走：耗时按距离、负重定（做时按当下再算）
         public static Act Walk(B b, float x, float y) => new Act { Verb = Verb.Walk, X = x, Y = y, Sec = WalkSec(b, null, x, y) };
         static float Load(B b, WorldField w) { float s = 0; if (w != null) foreach (var t in w.Matter.All) if (t.At == Where.Body && t.Holder == b.Id) s += t.Mass; return s; }
-        static float Dist(B b, float x, float y) { float dx = (x - b.X) * WorldField.CellMeters, dy = (y - b.Y) * WorldField.CellMeters; return MathF.Sqrt(dx * dx + dy * dy); }
-        static double WalkSec(B b, WorldField w, float x, float y)
+        // 身上负重：一次推进里按持有者记一张表，有东西换手的才重数
+        static float Load(B b, Clock c)
         {
-            float v = WalkV * Matter.SpeedFactor(Load(b, w), Matter.CarryPerStrength * Stamina.Fmax(b) / Stamina.F0);
+            if (c?.W == null) return 0;
+            if (c.Carry == null)
+            {
+                c.Carry = new System.Collections.Generic.Dictionary<int, float>();
+                foreach (var t in c.W.Matter.All) if (t.At == Where.Body && t.Holder != 0) { c.Carry.TryGetValue(t.Holder, out var m); c.Carry[t.Holder] = m + t.Mass; }
+            }
+            else if (c.Dirty.Remove(b.Id)) c.Carry[b.Id] = Load(b, c.W);
+            return c.Carry.TryGetValue(b.Id, out var s) ? s : 0;
+        }
+        static float Dist(B b, float x, float y) { float dx = (x - b.X) * WorldField.CellMeters, dy = (y - b.Y) * WorldField.CellMeters; return MathF.Sqrt(dx * dx + dy * dy); }
+        static double WalkSec(B b, Clock c, float x, float y)
+        {
+            float v = WalkV * Matter.SpeedFactor(Load(b, c), Matter.CarryPerStrength * Stamina.Fmax(b) / Stamina.F0);
             float d = Dist(b, x, y); return d <= 0 ? 0 : v <= 0 ? double.PositiveInfinity : d / v;
         }
 
@@ -34,7 +46,7 @@ namespace Xianxia.Act
         public static void Begin(Clock c, B b, Act a, double t0)
         {
             if (a.Verb == Verb.Sleep) b.Asleep = true;
-            if (a.Verb == Verb.Walk) a.Sec = WalkSec(b, c.W, a.X, a.Y);
+            if (a.Verb == Verb.Walk) a.Sec = WalkSec(b, c, a.X, a.Y);
         }
 
         // 从 t0 起做 n 件相同的 a（已是队首），出队，返回实际用了多少秒
@@ -59,6 +71,7 @@ namespace Xianxia.Act
         static float Once(Clock c, B b, Act a, int loud)
         {
             var w = c.W; float db = loud > 1 ? 10 * MathF.Log10(loud) : 0; double J = 0;
+            if (a.Target != null && a.Verb != Verb.Walk && a.Verb != Verb.Wait) { c.Dirty.Add(b.Id); if (a.Other != null) c.Dirty.Add(a.Other.Id); if (a.Target.Holder != 0) c.Dirty.Add(a.Target.Holder); }
             switch (a.Verb)
             {
                 case Verb.Walk:
@@ -113,7 +126,9 @@ namespace Xianxia.Act
             if (a.Target == null && a.Other == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); return sec; }
             switch (a.Push.Mode)
             {
-                case Mode.Strike: if (sec >= a.Sec) Work.Strike(b, a.Tool, a.Target, a.Push, w, c, loud); return sec;   // 一下没挥完不算
+                case Mode.Strike:
+                    if (a.Target == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Work.Swing, c); return sec; }   // 打身体：伤人的物理待补，只记出力
+                    if (sec >= a.Sec) Work.Strike(b, a.Tool, a.Target, a.Push, w, c, loud); return sec;   // 一下没挥完不算
                 case Mode.Rub: return Work.Rub(b, a.Tool, a.Target, a.Push, sec, w, c, loud);
                 case Mode.Pull: if (a.Other != null && a.Target != null) Work.Pull(b, a.Other, a.Target, w, c, sec); return sec;
                 default: Work.Press(b, a.Tool, a.Target, a.Push, w, c, a.Said, loud); return sec;   // 带内容即写刻

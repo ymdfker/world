@@ -1,0 +1,94 @@
+// 预测别人：熟人看印象里他在相似情境的频率；生人当他也趋利避害、用我看得到的他替他算一遍。
+//   深 1：替他算时他不再替我算（我在他眼里是个生人，按先验），故不递归
+using System;
+using Xianxia.Act;
+using Xianxia.Body;
+using Xianxia.Cognition;
+using Xianxia.Sense;
+
+namespace Xianxia.Volition
+{
+    public static class Others
+    {
+        public const float Known = 4;              // 机会数到此，印象与替算各半
+        public static float Win(float a, float b) => a + b <= 0 ? 0.5f : a * a / (a * a + b * b);
+
+        // who 对我做 e 的概率。熟人（印象机会多）看印象；生人先看物种印象，再替他算一遍（sim < 0 = 按害处替算）
+        //   loss：他因我此举失去的（死亡当量；0 = 我不碰他）
+        public static float Expect(Will me, int who, Effect e, bool others, bool meWeaker, long tick, float loss = 0, float sim = -1)
+        {
+            int key = who; var imp = me.M.Of(who);
+            if (imp == null) { key = Mind.KindKey(me.KindOf(who)); imp = me.M.Of(key); }
+            float n = 0; if (imp != null) foreach (var c in imp.Chances) n += c;
+            float k = n / (n + Known);
+            if (sim < 0) sim = e == Effect.Harm ? SimHarm(me, who, loss) : Mind.PriorP;
+            return k * me.M.Predict(key, e, others, meWeaker) + (1 - k) * sim;
+        }
+
+        // 替他算：他的回应 {让, 反手打}；用我的权重、同一死亡当量；软取最大得「打」的概率
+        public static float SimHarm(Will me, int who, float loss)
+        {
+            var his = Seen(me, who);
+            float pw = Win(his.F, Stamina.Fmax(me.B)), cost = me.P.HarmCost;
+            float yield = -loss, fight = -(1 - pw) * (loss + cost);
+            return Soft(me.P, fight, yield);
+        }
+        // 两样里选前一样的概率
+        public static float Soft(WillParams P, float a, float b)
+        {
+            float t = Predict.Temp(P, Math.Max(Math.Abs(a), Math.Abs(b)));
+            return 1 / (1 + MathF.Exp(Math.Clamp((b - a) / t, -60, 60)));
+        }
+
+        // 他失去一件（按我看到的他、我记得他身上有的）值多少
+        public static float LossOf(Will me, int who, Lot lot)
+        {
+            var his = Seen(me, who); var st = me.StockOf(who);
+            var after = st.FindAll(x => x.Id != lot.Id || lot.Id == 0);
+            if (after.Count == st.Count) st.Add(lot);
+            return me.Gain(his, after, st, lot.Keep);
+        }
+
+        // 方案的外来伤害（死亡当量）：对人用力 → 他反手 × 我打不过的概率；旁人各一份名声损失（按我自己记人的式）
+        public static float Danger(Will me, Plan p, Vital now, long tick)
+        {
+            if (p.Other == 0) return 0;
+            bool force = false;
+            foreach (var a in p.Acts) if (a.Verb == Verb.Force && a.Other != null && (a.Push.Mode == Mode.Pull || a.Push.Mode == Mode.Strike)) { force = true; break; }
+            if (!force) return 0;
+            var his = Seen(me, p.Other); float mine = now.F * p.Arm, win = Win(mine, his.F);
+            int seen = me.Witnesses(p.Other, tick);
+            float loss = p.Kill ? 1 : LossOf(me, p.Other, p.Get);
+            float hit = Expect(me, p.Other, Effect.Harm, seen > 0, win < 0.5f, tick, loss);
+            return hit * (1 - win) * me.P.HarmCost + seen * me.P.HarmCost * me.P.Horizon / (Mind.PriorN + 2);
+        }
+
+        // 记得他开过几窍（修为看不见；只有探查、听说才知道）→ 0..1
+        public static float Cultivated(Will me, int who) => me.M.Get(Subject.Body, who, "Realm")?.Value is int r ? Math.Min(1, (r + 1) / 4f) : 0;
+
+        // 看得出的身量：记得的 Mass；没记就当跟我一般大
+        public static float MassOf(Will me, int who) => me.M.Get(Subject.Body, who, "Mass")?.Value is float m && m > 0 ? m : me.B.Mass;
+
+        // 我看到的他：物种、身量、年纪 → 估他的 Vital。不知他饿不饿：当他刚够一月
+        public static Vital Seen(Will me, int who)
+        {
+            int kind = me.KindOf(who); float mass = MassOf(me, who);
+            var v = new Vital();
+            int age = me.M.Get(Subject.Body, who, "Age")?.Value is int a ? a : (int)me.B.Age;
+            if (kind >= 0 && kind < Xianxia.Life.Species.All.Length)
+            {
+                var sp = Xianxia.Life.Species.All[kind];
+                v.N = sp.MaintK * MathF.Pow(mass, 0.75f); v.L = sp.LifeYr; v.A = Math.Min(age, sp.LifeYr * 0.5f);
+                v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3);
+            }
+            else
+            {
+                v.N = age < 2 ? BodyRules.NeedInfant : age < 16 ? BodyRules.NeedChild : BodyRules.NeedAdult;
+                v.L = me.B.Life > 0 ? me.B.Life : 70; v.A = age;
+                v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3) * (age < 14 || age > 60 ? 0.5f : 1);
+            }
+            v.R = v.N;
+            return v;
+        }
+    }
+}

@@ -30,8 +30,11 @@ namespace Xianxia.Act
         }
         public void Synced(Xianxia.Body.Body b, double t) => _synced[b.Id] = t;
 
+        internal System.Collections.Generic.Dictionary<int, float> Carry;   // 本次推进的负重表（Verbs.Load）
+        internal readonly HashSet<int> Dirty = new HashSet<int>();         // 东西换过手、负重要重数的身体
         void Run(double until, bool coarse)
         {
+            Carry = null; Dirty.Clear();
             var pq = new PriorityQueue<Xianxia.Body.Body, double>();
             // 粗算一笔不跨过 until：跨界的那几件留到下次，与细算停在同一处
             void Next(Xianxia.Body.Body b)

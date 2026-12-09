@@ -1,0 +1,36 @@
+// 3b 决策测试搭架：人、心、意、记忆注入（感知另有测试，这里直接往心里记事实）
+using System;
+using System.Collections.Generic;
+using Xianxia.Rules;
+using Xianxia.Body;
+using Xianxia.Cognition;
+using Xianxia.Volition;
+using Xianxia.Act;
+using Xianxia.Sense;
+
+public static class WTH
+{
+    public const long Tk = 100;
+    public static float M(float cell) => cell * WorldField.CellMeters;   // 大格 → 米
+    public static Body Man(Bodies bs, float x, float y, float age = 25, float reserve = 18)
+    { var b = bs.Add(new Body { X = x, Y = y, Age = age, Life = 70 }); b.Reserve = reserve; return b; }
+    public static Body Beast(Bodies bs, int sp, float x, float y, float mass)
+    { var b = bs.Add(new Body { X = x, Y = y, Age = 3, Life = 10, Species = sp, Mass = mass }); b.Reserve = mass * 0.1f; return b; }
+    // 记一样地上的东西：亲见 via 空；听说 via = {说的人}
+    public static Fact Saw(Mind m, Thing t, float mx, float my, params int[] via)
+    {
+        m.Note(new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Looks", Value = (int)Matter.Looks(t), Tick = Tk, X = mx, Y = my, Clarity = 20, Via = via }, Tk);
+        return m.Note(new Fact { Of = Subject.Thing, Id = t.Id, Prop = "Holder", Value = t.Holder, Tick = Tk, X = mx, Y = my, Clarity = 20, Via = via }, Tk);
+    }
+    public static void SeeBody(Mind m, Body o, long tk = Tk)
+        => m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "X,Y", Value = (M(o.X), M(o.Y)), Tick = tk, X = M(o.X), Y = M(o.Y), Clarity = 20 }, tk);
+    public static void Parent(Mind m, Body child, Body mom)
+        => m.Note(new Fact { Of = Subject.Body, Id = child.Id, Prop = "MotherId", Value = mom.Id, Tick = Tk, Clarity = 20 }, Tk);
+    public static Thing Food(WorldField w, Body holder, Comp c, float kg)
+    {
+        var t = w.Matter.Make((int)(holder?.X ?? 0), (int)(holder?.Y ?? 0), (c, kg * 0.3f), (Comp.Water, kg * 0.7f));
+        if (holder != null) { t.At = Where.Body; t.Holder = holder.Id; }
+        return t;
+    }
+    public static Thing Ground(WorldField w, int fx, int fy, Comp c, float kg) => w.Matter.Make(fx, fy, (c, kg * 0.3f), (Comp.Water, kg * 0.7f));
+}

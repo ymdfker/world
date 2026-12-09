@@ -54,7 +54,7 @@ namespace Xianxia.Sense
                     float c = SeeBody(sc, me, b, out float lv); if (c < 1) continue;
                     var g = Organs.GradeOf(c);
                     into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = c, Grade = g, Body = true,
-                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Who = g >= Grade.Who ? b.Id : 0 });
+                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Mass = g >= Grade.Kind ? b.Mass : 0, Who = g >= Grade.Who ? b.Id : 0 });
                     // 手里拿着的东西：与身体同一条视线，清晰度按大小比
                     if (sc.InHand.TryGetValue(b.Id, out var held))
                         foreach (var t in held)
@@ -142,7 +142,7 @@ namespace Xianxia.Sense
                     float perm = MathF.Pow(Shape.WallPerm, p.Walls), conc = conc0 * perm; c *= perm; if (c < 1) continue;
                     var g = Organs.GradeOf(c);
                     var pc = new Percept { Tick = w.Tick, By = Channel.Scent, X = s.Ox, Y = s.Oy, Level = conc, Clarity = c, Grade = g };
-                    if (s.Body != null) { pc.Body = true; if (g >= Grade.Kind) pc.Kind = s.Body.Species; if (g >= Grade.Who) pc.Who = s.Body.Id; }
+                    if (s.Body != null) { pc.Body = true; if (g >= Grade.Kind) { pc.Kind = s.Body.Species; pc.Mass = s.Body.Mass; } if (g >= Grade.Who) pc.Who = s.Body.Id; }
                     else pc.What = State(new Change { Of = Subject.Thing, Id = s.Thing.Id, Prop = s.Prop }, g);
                     into.Add(pc);
                 }
@@ -157,6 +157,7 @@ namespace Xianxia.Sense
             void St(string prop, object v) => into.Add(Self(t, mx, my, me, new Change { Of = Subject.Body, Id = me.Id, Prop = prop, To = v }, me.Id));
             St("XueHurt", hurt); St("Reserve", me.Reserve); St("Deficit", me.Deficit);
             if (me.Shenshi > 0) St("Qi", me.Qi);
+            if (me.Tug.by != 0 && me.Tug.at > me.TugFelt) { St("Tug", me.Tug.by); me.TugFelt = me.Tug.at; }   // 手里的东西被人拉
             if (sc.Carried.TryGetValue(me.Id, out var carried))
                 foreach (var th in carried)
                         into.Add(Self(t, mx, my, me, new Change { Of = Subject.Thing, Id = th.Id, Prop = "Holder", To = me.Id }, me.Id, Matter.Looks(th)));

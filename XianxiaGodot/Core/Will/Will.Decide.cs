@@ -1,0 +1,78 @@
+// 意之何时想、怎么定：队列空、被打断、长事回看、对抗中每小步重选
+using System;
+using System.Collections.Generic;
+using Xianxia.Act;
+using Xianxia.Cognition;
+using Xianxia.Rules;
+using Xianxia.Sense;
+using A = Xianxia.Act.Act;
+
+namespace Xianxia.Volition
+{
+    public sealed partial class Will
+    {
+        public double Started;                 // 当前方案开始的时刻（回看用）
+        public double Fight = -1;              // 最近一次对抗的时刻（30 s 内算在对抗中）
+        public bool Rethink;                   // 被打断待重想
+        public float Current, CurThreat;       // 手上方案的分、其中的威胁项
+        public readonly List<(int who, Offer o)> Heard = new List<(int, Offer)>();   // 听到对我说的提议
+        public const double FightSec = 30;
+        public bool Fighting(double now) => Fight >= 0 && now - Fight < FightSec;
+        public bool Due(double now) => B.Queue.Count == 0 || Rethink || now - Started >= P.Review || Fighting(now);
+
+        // 感知：记下；要紧的、冲我来的就重想
+        public void Look(List<Percept> ps, double now, long tick)
+        {
+            M.Take(ps, Mx, My, (int)B.Age, tick);
+            if (M.Peak >= P.Interrupt) Rethink = true;
+            foreach (var p in ps)
+            {
+                if (p.Said is Offer o && p.Who != 0 && p.Who != B.Id && (o.To == 0 || o.To == B.Id)) { Heard.Add((p.Who, o)); Rethink = true; }
+                if (p.By == Channel.Self && p.What != null && p.What.Of == Subject.Body && p.What.Id == B.Id)
+                {
+                    if (p.What.Prop == "Tug" && p.What.To is int by && by != 0) { TugBy = by; Fight = now; Rethink = true; }
+                    if (p.What.Prop == "XueHurt" && p.What.To is float h) { if (h > _hurt + 1e-4f) { Fight = now; Rethink = true; } _hurt = h; }
+                }
+                if (p.Body && p.Who != 0 && p.Who != B.Id && ThreatOf(p.Who, tick) > P.Stick) Rethink = true;
+            }
+        }
+        float _hurt; public int TugBy;
+        HashSet<int> _held;
+        // 本体感：身上多了东西（有人给、拉到手）也是一次打断
+        public void Feel()
+        {
+            var now = new HashSet<int>(); foreach (var t in Held()) now.Add(t.Id);
+            if (_held != null) foreach (var id in now) if (!_held.Contains(id)) { Rethink = true; break; }
+            _held = now;
+        }
+
+        // 决定：候选 = 倒推出的方案 + 歇 + 应对威胁 + 说话；新方案明显好过手上的才清队
+        public void Decide(double now, long tick)
+        {
+            if (!Given) Things = null;
+            _now = now; _stale = true; Prep(tick); Outcome();
+            var v = _v; var stock = _stock;
+            var ve = v; ve.R += Usable(v.N, stock); ve.Ext = StayThreat();
+            bool urgent = Vital.Risk(ve, P.Horizon) > P.Urgent || Fighting(now);
+            int depth = urgent ? Math.Min(1, P.Depth) : P.Depth;
+            var ps = new List<Plan> { Rest() };
+            if (Vital.Starve(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
+            ps.AddRange(Threats(now, tick));
+            if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
+            foreach (var p in ps) p.Score = Predict.Score(this, p, v, stock, tick);
+            var pick = Predict.Pick(this, ps, !urgent);
+            if (pick == null) return;
+            if (B.Queue.Count > 0)
+            {
+                var keep = new Plan { Keep = true }; foreach (var a in B.Queue.Items) keep.Acts.Add(a);
+                float ks = Current + CurThreat - P.Wt[0] * ThreatRisk(keep);
+                if (pick.Score <= ks + P.Stick) { Started = now; Rethink = false; Heard.Clear(); return; }
+            }
+            B.Queue = new Queue(); foreach (var a in pick.Acts) B.Queue.Add(a);
+            Current = pick.Score; CurThreat = pick.Threat; Started = now; Rethink = false; Heard.Clear();
+            Chose(pick, now);
+        }
+        // 歇：不做事等一阵（缺啥都不缺时它就是最高分：耗时 0 体力 0）
+        Plan Rest() { var p = new Plan(); p.Acts.Add(new A { Verb = Verb.Wait, Sec = P.Review }); return p; }
+    }
+}

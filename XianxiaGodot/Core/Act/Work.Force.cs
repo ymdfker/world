@@ -51,6 +51,8 @@ namespace Xianxia.Act
         public static bool Pull(B puller, B holder, Thing t, WorldField w, Clock c, double sec = 1)
         {
             double now = c?.Now ?? 0;
+            holder.Tug = (puller.Id, t.Id, now);
+            c?.Dirty.Add(holder.Id); c?.Dirty.Add(puller.Id);
             float pull = Stamina.Fmax(puller), grip = Stamina.Grip(holder, Skill.Of(holder, null, Mode.Pull, t, now));
             Stamina.Work(holder, Stamina.IsoPower(holder, grip), sec);
             Stamina.Spend(puller, pull * Stamina.VIso * sec, c); Stamina.Spend(holder, grip * Stamina.VIso * sec, c);

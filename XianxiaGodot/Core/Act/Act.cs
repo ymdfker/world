@@ -20,6 +20,19 @@ namespace Xianxia.Act
         // 物理量的粗写：力、速度按 2 的幂取整，相近的用力归为同一做法
         public string Sig => $"{Mode} F{P2(N)} v{P2(V)}";
         public bool Same(Push o) => Mode == o.Mode && N == o.N && V == o.V && Sec == o.Sec;
+        // Sig 的逆："Rub F32 v1" → 方式、力、速度（时长 1 s）
+        public static Push Parse(string sig)
+        {
+            var p = new Push { Sec = 1 };
+            foreach (var part in (sig ?? "").Split(' '))
+            {
+                if (part.Length == 0) continue;
+                if (System.Enum.TryParse<Mode>(part, out var m)) p.Mode = m;
+                else if (part[0] == 'F' && float.TryParse(part.Substring(1), out var n)) p.N = n;
+                else if (part[0] == 'v' && float.TryParse(part.Substring(1), out var v)) p.V = v;
+            }
+            return p;
+        }
     }
 
     public sealed class Act
@@ -43,6 +56,7 @@ namespace Xianxia.Act
         public int Batch = 1;               // 这一笔合了几件（粗算）
         public int Count => _q.Count;
         public Act Head => _q.First?.Value;
+        public IEnumerable<Act> Items => _q;
         public Act Add(Act a) { _q.AddLast(a); return a; }
         public void Front(Act a) { _q.AddFirst(a); Start = -1; }
         public Act Pop() { var a = _q.First.Value; _q.RemoveFirst(); return a; }

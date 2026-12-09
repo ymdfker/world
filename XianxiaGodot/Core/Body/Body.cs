@@ -56,8 +56,10 @@ namespace Xianxia.Body
         public List<Oath> Oaths = new List<Oath>();
 
         // ---------- 动作与体力（3a） ----------
-        public Xianxia.Act.Queue Queue = new Xianxia.Act.Queue();   // 行动队列（做什么由调用方排）
+        public Xianxia.Act.Queue Queue = new Xianxia.Act.Queue();   // 行动队列（由 Core/Will 排，3b）
         public float Fatigue, Sleepy;                 // 疲劳、困倦（0..1）
+        public (int by, int thing, double at) Tug = (0, 0, -1);   // 最近一次被拉：谁、拉哪件、何时（秒）
+        public double TugFelt = -1;                   // 本体感已报到哪次
         public float Worked;                          // 本月动作额外做功折成的可消化物 kg（Metabolize 并入当月需要）
         public Dictionary<int, (float n, double at)> Skill = new Dictionary<int, (float, double)>();   // 熟练：键见 Act.Skill.Key
 

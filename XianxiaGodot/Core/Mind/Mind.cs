@@ -13,12 +13,16 @@ namespace Xianxia.Cognition
         public readonly int Me;
         public readonly MindParams P;
         readonly Dictionary<Key, Fact> _facts = new Dictionary<Key, Fact>();
+        readonly Dictionary<string, Dictionary<Key, Fact>> _byProp = new Dictionary<string, Dictionary<Key, Fact>>();   // 按属性名的索引
+        static readonly Fact[] NoFacts = new Fact[0];
+        public float Peak;                  // 本次 Take 记下的事实最大要紧度（打断用）
         public Mind(int me, MindParams p = null) { Me = me; P = p ?? MindParams.Human; }
 
         public int Count => _facts.Count;
         public IEnumerable<Fact> Facts => _facts.Values;
         public Fact Get(Subject of, int id, string prop) => _facts.TryGetValue(new Key(of, id, prop), out var f) ? f : null;
         public Fact Get(Key k) => _facts.TryGetValue(k, out var f) ? f : null;
+        public ICollection<Fact> With(string prop) => _byProp.TryGetValue(prop, out var d) ? d.Values : (ICollection<Fact>)NoFacts;
         public bool Knows(Key k, long tick) => _facts.TryGetValue(k, out var f) && Cur(f, tick) >= P.Forget;
 
         // 此刻的强度（惰性衰减）
@@ -41,8 +45,13 @@ namespace Xianxia.Cognition
             float s = old != null ? Cur(old, tick) : 0;
             f.Weight = w; f.Strength = s + add; f.At = tick;
             _facts[k] = f;
+            if (!_byProp.TryGetValue(k.Prop, out var d)) _byProp[k.Prop] = d = new Dictionary<Key, Fact>();
+            d[k] = f;
+            if (w > Peak) Peak = w;
             return f;
         }
+        // 亲身对证落空（去了、伸手了，没有）：这条记忆作废
+        public void Drop(Key k) { if (_facts.Remove(k) && _byProp.TryGetValue(k.Prop, out var d)) d.Remove(k); }
         void Touch(Fact f, float w, long tick) { f.Strength = Cur(f, tick) + P.Learn * w; f.At = tick; }
 
         // 回想（含转述）一次：加强
@@ -86,7 +95,7 @@ namespace Xianxia.Cognition
                 var f = kv.Value; f.Strength = Cur(f, tick); f.At = tick;
                 if (f.Strength < P.Forget) (drop ??= new List<Key>()).Add(kv.Key);
             }
-            if (drop != null) foreach (var k in drop) _facts.Remove(k);
+            if (drop != null) foreach (var k in drop) { _facts.Remove(k); if (_byProp.TryGetValue(k.Prop, out var d)) d.Remove(k); }
             FadeImpressions(); FadeRecipes(tick); ForgetHeard(tick);
         }
 

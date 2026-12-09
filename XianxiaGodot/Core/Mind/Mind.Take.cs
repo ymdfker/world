@@ -14,11 +14,15 @@ namespace Xianxia.Cognition
     public sealed partial class Mind
     {
         public const float NearM = 3, OthersM = 20;   // 够得着（机会、动作与结果相连）；旁人范围
+        // 物种级印象的键：见某物种的身体做了什么，同记一笔在这里（生人先看物种）
+        public static int KindKey(int kind) => -(kind + 2);
 
         // around：周围状态（"旁:干" 等），由调用方按此人所处给；感知暂不出天气、季节
         public void Take(List<Percept> ps, float myX, float myY, int myAge, long tick, IEnumerable<string> around = null)
         {
+            Peak = 0;
             var who = new Dictionary<int, (float x, float y, int age)>();
+            Dictionary<int, int> kinds = null;
             Dictionary<int, List<string>> held = null, acts = null;
             List<(float x, float y, string o)> outs = null;
             List<(int a, int v, Effect e)> deeds = null;
@@ -29,6 +33,13 @@ namespace Xianxia.Cognition
                 {
                     who[p.Who] = (p.X, p.Y, p.Age);
                     Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "X,Y", Value = (p.X, p.Y), Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                    if (p.Kind != int.MinValue)
+                    {
+                        (kinds ??= new Dictionary<int, int>())[p.Who] = p.Kind;
+                        Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Kind", Value = p.Kind, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                        if (p.Mass > 0) Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Mass", Value = p.Mass, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                    }
+                    if (p.Age >= 0) Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "Age", Value = p.Age, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     continue;
                 }
                 if (p.Said != null && p.Who != 0 && Heard(p.SaidId, p.SaidTick))
@@ -42,6 +53,7 @@ namespace Xianxia.Cognition
                 if (p.By == Channel.Self && c.From == null && old != null && !Same(old.Value, c.To)) c = new Change { Of = c.Of, Id = c.Id, Prop = c.Prop, From = old.Value, To = c.To };
                 bool changed = c.From != null || old == null || !Same(old.Value, c.To);
                 Note(new Fact { Of = c.Of, Id = c.Id, Prop = c.Prop, From = c.From, Value = c.To, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
+                if (p.Looks >= 0 && c.Of == Subject.Thing) Note(new Fact { Of = Subject.Thing, Id = c.Id, Prop = "Looks", Value = p.Looks, Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                 if (p.By == Channel.Self && c.Of == Subject.Body) continue;   // 身体状态不是动作，也不是谁对谁做了什么（那由看见 / 听见的那份定）
                 if (c.Of == Subject.Thing && c.Prop == "Holder")
                 {
@@ -56,9 +68,13 @@ namespace Xianxia.Cognition
             // 机会：每个认得的人身边（够得着）有一个人，算一次
             foreach (var kv in who)
                 foreach (var kv2 in who)
-                    if (kv.Key != kv2.Key && kv.Key != Me && D(kv.Value, kv2.Value) <= NearM) Chance(kv.Key, Situ(who, kv.Key, kv2.Key), 1);
+                    if (kv.Key != kv2.Key && kv.Key != Me && D(kv.Value, kv2.Value) <= NearM) { int s = Situ(who, kv.Key, kv2.Key); Chance(kv.Key, s, 1); if (kinds != null && kinds.TryGetValue(kv.Key, out var k)) Chance(KindKey(k), s, 1); }
             if (deeds != null)
-                foreach (var (a, v, e) in deeds) Saw(a, e, who.ContainsKey(a) && who.ContainsKey(v) ? Situ(who, a, v) : Impression.SitOf(true, false), 1);
+                foreach (var (a, v, e) in deeds)
+                {
+                    int s = who.ContainsKey(a) && who.ContainsKey(v) ? Situ(who, a, v) : Impression.SitOf(true, false);
+                    Saw(a, e, s, 1); if (kinds != null && kinds.TryGetValue(a, out var k)) Saw(KindKey(k), e, s, 1);
+                }
 
             // 做法：动作者身边的东西变了
             if (outs != null && acts != null)
