@@ -6,8 +6,11 @@ using System.Reflection;
 
 public static class T
 {
-    static readonly List<(string name, Action fn)> _cases = new List<(string, Action)>();
-    public static void Case(string name, Action fn) => _cases.Add((name, fn));
+    static readonly List<(string name, Action fn, int grp)> _cases = new List<(string, Action, int)>();
+    static int _grp;   // 登记时所在的测试类序号：同类用例可能依赖先后，分片按类分
+    public static void Case(string name, Action fn) => _cases.Add((name, fn, _grp));
+    // 计时用例：并行时互抢 CPU 会超时，单独串行跑
+    static bool Timed(string n) => n.Contains("性能") || n.Contains("时限") || n.Contains("ms") || n.Contains("上限") || n.Contains("耗时");
     public static void True(bool c, string msg) { if (!c) throw new Exception(msg); }
     public static void Eq<TV>(TV want, TV got, string msg) { if (!EqualityComparer<TV>.Default.Equals(want, got)) throw new Exception($"{msg}：期望 {want}，实际 {got}"); }
     public static void Near(double want, double got, double eps, string msg) { if (Math.Abs(want - got) > eps) throw new Exception($"{msg}：期望 {want:F5}，实际 {got:F5}"); }
@@ -19,12 +22,20 @@ public static class T
         foreach (var t in typeof(T).Assembly.GetTypes())
         {
             var m = t.GetMethod("Register", BindingFlags.Public | BindingFlags.Static);
-            if (m != null && m.GetParameters().Length == 0) m.Invoke(null, null);
+            if (m != null && m.GetParameters().Length == 0) { m.Invoke(null, null); _grp++; }
         }
         string only = System.Array.Find(args, a => a.StartsWith("only="))?.Substring(5);
         if (only != null) _cases.RemoveAll(c => !c.name.Contains(only));
+        // shard=k/n：只跑第 k 片的非计时用例（按类分）；timed：只跑计时用例（串行）
+        string shard = System.Array.Find(args, a => a.StartsWith("shard="))?.Substring(6);
+        if (shard != null)
+        {
+            var kn = shard.Split('/'); int k = int.Parse(kn[0]), n = int.Parse(kn[1]);
+            _cases.RemoveAll(c => Timed(c.name) || c.grp % n != k);
+        }
+        if (System.Array.IndexOf(args, "timed") >= 0) _cases.RemoveAll(c => !Timed(c.name));
         int fail = 0;
-        foreach (var (name, fn) in _cases)
+        foreach (var (name, fn, _) in _cases)
         {
             try { fn(); Console.WriteLine($"  ok  {name}"); }
             catch (Exception e) { fail++; Console.WriteLine($"FAIL  {name}：{e.Message}"); if (System.Environment.GetEnvironmentVariable("XXST") != null) Console.WriteLine(e); }
