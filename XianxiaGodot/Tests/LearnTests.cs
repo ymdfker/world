@@ -232,18 +232,19 @@ public static class LearnTests
             Console.WriteLine("      活命权重占比：" + string.Join("；", log));
             T.True(up >= 2, $"荒处看重活命的更多（{up}/3）");
         });
-        T.Case("学习·9 性能：多代模拟上限（200 人 × 50 年）", () =>
+        T.Case("学习·9 性能：多代模拟上限（200 人 × 50 年，按人·月计）", () =>
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew(); int alive;
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int alive; long pm;
             using (var p = new Pop(19))
             {
                 p.Yield = (a, g, mo) => a != "Push=Press F128 v0" ? 1 : mo % 60 >= 56 ? 0 : 40;
                 for (int i = 0; i < 200; i++) p.Add(i % 2, 20 + 100 * (i % 2) + (i / 2 % 10) * 1.5f, 20 + (i / 20) * 1.5f, 16 + i % 25, i % 4 < 2, ("Push=Press F128 v0", "持:Sugar", 10), ("Push=Rub F64 v0", "Sharp=True", 10));
-                p.Years(50); alive = p.Alive.Count();
+                p.Years(50); alive = p.Alive.Count(); pm = p.PersonMonths;
             }
-            double sec = sw.Elapsed.TotalSeconds;
-            Console.WriteLine($"      200 人起跑 50 年：{sec:F2} s，末了 {alive} 人（目标 ≤ 4 s，上限 12 s）");
-            T.True(sec <= 12, $"耗时 {sec:F2} s");
+            double sec = sw.Elapsed.TotalSeconds, us = sec * 1e6 / pm;
+            // 人群不再塌（喂养、配对各自决策），总人·月随之变：按每人·月计时
+            Console.WriteLine($"      200 人起跑 50 年：{sec:F2} s，{pm} 人·月，每人·月 {us:F0} µs，末了 {alive} 人（目标 ≤ 100 µs，上限 300 µs）");
+            T.True(us <= 300, $"每人·月 {us:F0} µs");
         });
     }
 }

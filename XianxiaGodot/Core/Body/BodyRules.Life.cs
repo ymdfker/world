@@ -8,7 +8,7 @@ namespace Xianxia.Body
     public static partial class BodyRules
     {
         public const float Reach = 1.5f;              // 一格之内：喂、同房
-        public const float ReserveMonths = 1.5f;
+        public const float ReserveMonths = 1.5f, NewbornReserve = 0.1f;
         public const float NeedAdult = 12, NeedChild = 6, NeedInfant = 4;   // 每月可消化物 kg
         public const float MilkMax = 4;
         // 肠胃物理：胃装得下的 ∝ 体重，一个月排空次数有限 → 每月最多吞下 GutK × 体重 kg 干食；吞不下的留在世界里，没有「不饿」的意志。
@@ -68,7 +68,7 @@ namespace Xianxia.Body
         {
             float need = Need(b) + b.Worked;                         // 动作层额外做功并入当月需要
             float net = b.Eaten + ProteinMonth(b, need) - need;      // 蛋白先满足需要，余下折能（人封顶）
-            b.Eaten = 0; b.EatenPro = 0; b.Gulped = 0; b.Worked = 0;
+            b.Eaten = 0; b.EatenPro = 0; b.Gulped = 0; b.Worked = 0; b.Milked = 0;
             if (need <= 0) { b.Deficit = 0; return; }
             if (net >= 0) { float pay = Math.Min(b.Deficit, net); b.Deficit -= pay; net -= pay; b.Reserve = Math.Min(ReserveMonths * need, b.Reserve + net); }
             else
@@ -111,11 +111,12 @@ namespace Xianxia.Body
         public static bool Lactating(Body w, long tick) => w.Female && w.Alive && w.LactUntil >= tick;
         public static bool Fertile(Body w, long tick) => w.Female && w.Alive && w.Age >= FertileFrom && w.Age <= w.Life * FertileEnd && w.PregnantAt < 0 && !Lactating(w, tick);
 
-        // 喂奶：奶是母亲身体出的，母亲本月就得多吃这么多；母亲亏空时奶减半；月月喂就一直有奶
+        // 喂奶：奶是母亲身体出的，母亲本月就得多吃这么多；母亲亏空时奶减半；一月合计不过 MilkMax；月月喂就一直有奶
         public static float Nurse(Body w, Body b, float kg, long tick)
         {
             if (w == null || b == null || w == b || !Lactating(w, tick) || !b.Alive || Dist(w, b) > Reach) return 0;
-            kg = Math.Min(kg, MilkMax * (w.Deficit > 0 ? 0.5f : 1));
+            kg = Math.Min(kg, MilkMax * (w.Deficit > 0 ? 0.5f : 1) - w.Milked);   // 一月出奶有限
+            w.Milked += Math.Max(0, kg);
             if (kg <= 0) return 0;
             float p = MilkProt * kg;   // 奶里的蛋白（同样从母亲账上出）
             b.Eaten += kg - p; w.Eaten -= kg - p; b.EatenPro += p; w.EatenPro -= p;

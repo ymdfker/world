@@ -18,6 +18,9 @@ namespace Xianxia.Act
         public const double HandSec = 2, SwearSec = 10;
         // 吞咽：水大口喝约 20 g/s；干料要嚼，约 0.25 g/s（一碗半斤饭约十分钟）。一件吃多少 kg = 秒 ÷ 每 kg 的秒；胃量由 BodyRules.Into 封顶
         public const double SwallowSecPerKg = 50, ChewSecPerKgDry = 4000;
+        public const double SuckSecPerKg = 20000;  // 吃奶：一月约 4 kg、每天十来回
+        // 吃下 kg（湿重）要几秒
+        public static double BiteSec(Thing f, float kg) { if (f == null || f.Mass <= 0) return 0; float d = f.Dry / f.Mass; return kg * (SwallowSecPerKg * (1 - d) + ChewSecPerKgDry * d); }
         static float Bite(Thing f, double sec) { if (f == null || f.Mass <= 0) return 0; float d = f.Dry / f.Mass; return (float)(sec / (SwallowSecPerKg * (1 - d) + ChewSecPerKgDry * d)); }
 
         // 排一段走：耗时按距离、负重定（做时按当下再算）
@@ -104,8 +107,9 @@ namespace Xianxia.Act
                     if (b.Species >= 0) { if (w?.Biota != null) Graze(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里啃
                     else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
                     break;
-                case Verb.Feed: BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;
-                case Verb.Speak: if (loud > 0) BodyRules.Speak(b, w, a.Said, a.Db + db); break;
+                case Verb.Feed: if (a.Target == null) BodyRules.Nurse(b, a.Other, (float)(a.Sec / SuckSecPerKg), w?.Tick ?? 0); else BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;   // 无东西 = 喂奶
+                case Verb.Speak: if (loud > 0) { if (a.Said == null) BodyRules.Cry(b, w, a.Db + db); else BodyRules.Speak(b, w, a.Said, a.Db + db); } break;
+                case Verb.Mate: if (a.Other != null) { var rr = new Random((int)(w?.Tick ?? 0) * 7919 ^ b.Id * 31 ^ a.Other.Id); BodyRules.Conceive(b, a.Other, w?.Tick ?? 0, rr.NextDouble); } break;   // 同房（两人都应了才排得上）
                 case Verb.Swear: if (a.Said is Clause[] cl) BodyRules.Swear(c.B, b, w?.Tick ?? 0, cl); break;
                 // Wait、Read：只耗时；读到什么由 2a 感知定
             }

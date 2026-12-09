@@ -56,6 +56,13 @@ namespace Xianxia.Body
             Emit(b, w, new Signal { Sound = db, Said = words });
         }
 
+        // 哭：不带话的大声；看得见、听得见是这个身体在出声
+        public static void Cry(Body b, WorldField w, float db = 70)
+        {
+            if (!b.Alive) return;
+            Emit(b, w, new Signal { Sound = db, Show = 0.3f, What = new Xianxia.Sense.Change { Of = Xianxia.Sense.Subject.Body, Id = b.Id, Prop = "Cry", To = true } });
+        }
+
         // 灵气进出身体扰动周围灵气
         static void Stir(Body b, WorldField w, float q) { if (q > 0) Emit(b, w, new Signal { Qi = q }); }
     }

@@ -18,8 +18,9 @@ namespace Xianxia.Cognition
         public static int KindKey(int kind) => -(kind + 2);
 
         // around：周围状态（"旁:干" 等），由调用方按此人所处给；感知暂不出天气、季节
-        public void Take(List<Percept> ps, float myX, float myY, int myAge, long tick, IEnumerable<string> around = null)
+        public void Take(List<Percept> ps, float myX, float myY, int myAge, long tick, IEnumerable<string> around = null, double now = -1)
         {
+            if (now < 0) now = tick * (double)Air.SecPerMonth;
             Peak = 0;
             var who = new Dictionary<int, (float x, float y, int age)>(); var clar = new Dictionary<int, float>();
             Dictionary<int, int> kinds = null;
@@ -77,8 +78,8 @@ namespace Xianxia.Cognition
                     Saw(a, e, s, 1); if (kinds != null && kinds.TryGetValue(a, out var k)) Saw(KindKey(k), e, s, 1);
                 }
 
-            // 做法：动作者身边的东西变了
-            //   身边没出结果 = 看见一次没成（对证我记得的同动作做法）
+            // 做法：动作者身边的东西变了。没马上出结果的挂着等：近处后来出了结果 = 成（记下等了多久）；
+            //   等过 2 × max(学到的动手到出结果, 看到他动手的时长) 还没有 = 看见一次没成（对证我记得的同动作做法）
             if (acts != null)
                 foreach (var kv in acts)
                 {
@@ -87,16 +88,28 @@ namespace Xianxia.Cognition
                     if (held != null && held.TryGetValue(kv.Key, out var hl)) present.AddRange(hl);
                     if (around != null) present.AddRange(around);
                     float cl = kv.Key == Me ? 1 : Math.Min(1, (clar.TryGetValue(kv.Key, out var cv) ? cv : ClearAt) / ClearAt);
-                    bool any = false;
-                    if (outs != null)
-                        foreach (var (ox, oy, o) in outs)
-                        {
-                            if (D(pa, (ox, oy, 0)) > NearM) continue;
-                            any = true; foreach (var act in kv.Value) Watch(act, o, present, tick, kv.Key, cl);
-                        }
-                    if (!any) foreach (var act in kv.Value) SawFail(act, present, tick, kv.Key, cl);
+                    foreach (var act in kv.Value)
+                    {
+                        var pd = _pend.Find(x => x.Who == kv.Key && x.Act == act);
+                        if (pd == null) _pend.Add(pd = new Pend { Who = kv.Key, Act = act, T0 = now });
+                        pd.Last = now; pd.X = pa.x; pd.Y = pa.y; pd.Present = present; pd.Clear = Math.Max(pd.Clear, cl);
+                    }
                 }
+            for (int i = _pend.Count - 1; i >= 0; i--)
+            {
+                var pd = _pend[i]; bool any = false;
+                if (outs != null)
+                    foreach (var (ox, oy, o) in outs)
+                    {
+                        if (D((pd.X, pd.Y, 0), (ox, oy, 0)) > NearM) continue;
+                        any = true; Watch(pd.Act, o, pd.Present, tick, pd.Who, pd.Clear, lag: (float)(now - pd.T0));
+                    }
+                if (any) { _pend.RemoveAt(i); continue; }
+                if (now - pd.T0 > 2 * Math.Max(LagOf(pd.Act), pd.Last - pd.T0)) { SawFail(pd.Act, pd.Present, tick, pd.Who, pd.Clear); _pend.RemoveAt(i); }
+            }
         }
+        sealed class Pend { public int Who; public string Act; public double T0, Last; public float X, Y, Clear; public List<string> Present; }
+        readonly List<Pend> _pend = new List<Pend>();   // 看到动手、还没见结果的
 
         static float D((float x, float y, int age) a, (float x, float y, int age) b) { float dx = a.x - b.x, dy = a.y - b.y; return MathF.Sqrt(dx * dx + dy * dy); }
         // 情境：除了 a、v 还有没有旁人（我自己是看的人也算）；v 是否比 a 弱（看得出的年纪：老小对壮年）

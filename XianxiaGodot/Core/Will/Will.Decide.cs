@@ -23,7 +23,7 @@ namespace Xianxia.Volition
         // 感知：记下；要紧的、冲我来的就重想
         public void Look(List<Percept> ps, double now, long tick)
         {
-            M.Take(ps, Mx, My, (int)B.Age, tick);
+            M.Take(ps, Mx, My, (int)B.Age, tick, null, tick * (double)Air.SecPerMonth + now);
             if (M.Peak >= P.Interrupt) Rethink = true;
             foreach (var p in ps)
             {
@@ -61,8 +61,8 @@ namespace Xianxia.Volition
             Current = pick.Score; CurThreat = pick.Threat; Started = now; Rethink = false; Heard.Clear();
             Chose(pick, now);
         }
-        // 挑：候选 = 歇 + 倒推出的 + 闲时练记得的别的做法 + 应对威胁 + 说话；打分取高（不排队）
-        public Plan Choose(double now, long tick, out bool urgent)
+        // 挑：候选 = 歇 + 倒推出的 + 闲时练记得的别的做法 + 应对威胁 + 说话 + 喂血亲、哭（drop：调用方不能做的）；打分取高（不排队）
+        public Plan Choose(double now, long tick, out bool urgent, Predicate<Plan> drop = null)
         {
             if (!Given) Things = null;
             _now = now; _stale = true; Prep(tick); Outcome();
@@ -71,7 +71,7 @@ namespace Xianxia.Volition
             urgent = Vital.Risk(ve, P.Horizon) > P.Urgent || Fighting(now);
             int depth = urgent ? Math.Min(1, P.Depth) : P.Depth;
             var ps = new List<Plan> { Rest() };
-            if (Vital.Starve(ve, P.MaxKeep) + Vital.ProtLack(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
+            if (Vital.Starve(ve, P.MaxKeep) + Vital.ProtLack(ve, P.MaxKeep) > 0 || KinShort(tick)) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
             if (!urgent)
             {
                 HashSet<string> done = null;
@@ -81,6 +81,8 @@ namespace Xianxia.Volition
             }
             ps.AddRange(Threats(now, tick));
             if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
+            if (B.Species < 0) { ps.AddRange(Feeds(tick)); var cry = Cry(tick); if (cry != null) ps.Add(cry); }
+            if (drop != null) ps.RemoveAll(drop);
             foreach (var p in ps) p.Score = Predict.Score(this, p, v, stock, tick);
             return Predict.Pick(this, ps, !urgent);
         }

@@ -48,6 +48,7 @@ namespace Xianxia.Body
         public float[] Drive, FetusDrive;   // 四样天性权重（遗传，一生不变）；胎儿的
         public int[] FetusElem = new int[Xue]; public float[] FetusCap0 = new float[Xue];
         public long LactUntil = -1;
+        public float Milked;                          // 本月已出的奶 kg（月末清零）
 
         // ---------- 蛋白（身体第 1 组） ----------
         public float EatenPro, ProtRes, ProtDef, Stunt, FetusLack;   // 本月吃进的蛋白 kg；可动用储备；累计亏；发育差 0..1；胎里亏

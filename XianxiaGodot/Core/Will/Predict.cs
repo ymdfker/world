@@ -11,14 +11,14 @@ namespace Xianxia.Volition
         {
             var P = w.P;
             float live = p.Gain;
-            if (p.Get.Kg > 0) live += p.P * w.GainAdd(now, stock, p.Get);
+            float food = p.Get.Kg > 0 ? p.P * w.KeepValue(p.Get, 0) : 0;   // 到手的：自己吃或给血亲，取大（已乘权重）
             live -= w.Effort(now, stock, p.Joules / Stamina.Eta / Stamina.JPerKg);
             float strong = p.Depth > 0 ? 0.001f * p.Depth * p.P : 0;   // 做法练手：熟练增量的粗估
             float danger = Others.Danger(w, p, now, tick);              // 苦主反手、旁人记下
             float threat = w.ThreatRisk(p);                             // 方案做完时身边的威胁
             float disc = MathF.Pow(P.Disc, (float)(p.Sec / Clock.Month));
             p.Threat = P.Wt[0] * threat * disc;
-            return (P.Wt[0] * (live - danger - threat) + P.Wt[1] * p.KinGain + P.Wt[3] * strong) * disc;
+            return (P.Wt[0] * (live - danger - threat) + food + P.Wt[1] * p.KinGain + P.Wt[3] * strong) * disc;
         }
 
         // 分辨得出的差：相对差（韦伯比）+ 绝对下限

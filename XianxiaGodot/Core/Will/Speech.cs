@@ -17,6 +17,7 @@ namespace Xianxia.Volition
     public static class Speech
     {
         public const double SaySec = 3, WaitReply = 60;
+        public const string Mate = "同房";       // 提议同房：Offer.Want
         public const float TalkM = 10;             // 离这么近才开口（米），远了先走过去
 
         // 候选：应答听到的提议；兑现说过的；对近处认得的人说吃的在哪（真 / 假）
@@ -26,6 +27,7 @@ namespace Xianxia.Volition
             var ps = new List<Plan>();
             foreach (var (who, o) in w.Heard) { var a = Answer(w, who, o, tick); if (a != null) ps.Add(a); }
             w.Owed(ps, tick);
+            Court(w, tick, ps);
             var foods = Foods(w, tick);
             if (foods.Count > 0)
                 foreach (var f in w.M.With("X,Y"))
@@ -130,6 +132,28 @@ namespace Xianxia.Volition
             return pl;
         }
 
+        // 提议同房：近处记得的异性，按「跟他生个孩子」值多少取前两个；成不成看他应不应
+        static void Court(Will w, long tick, List<Plan> ps)
+        {
+            if (w.B.Age < BodyRules.FertileFrom) return;
+            var l = new List<Plan>();
+            foreach (var f in w.M.With("X,Y"))
+            {
+                if (f.Of != Subject.Body || f.Id == w.B.Id || f.Tick < tick || w.KindOf(f.Id) >= 0 || !(f.Value is ValueTuple<float, float> q)) continue;
+                if (Will.Dist(w.Mx, w.My, q.Item1, q.Item2) > Mind.OthersM) continue;
+                if (w.Asked.TryGetValue(f.Id, out var at) && at == tick) continue;   // 这回已问过，等他答
+                var pl = new Plan { Other = f.Id };
+                if (!w.Child(f.Id, tick, pl)) continue;
+                var o = new Offer { From = w.B.Id, To = f.Id, Want = Mate }; pl.Note = o;
+                if (Will.Dist(w.Mx, w.My, q.Item1, q.Item2) > TalkM) pl.Add(Verbs.Walk(w.B, q.Item1 / WorldField.CellMeters, q.Item2 / WorldField.CellMeters));
+                pl.Add(new A { Verb = Verb.Speak, Said = o, Sec = SaySec });
+                pl.Add(new A { Verb = Verb.Wait, Sec = WaitReply });
+                l.Add(pl);
+            }
+            l.Sort((a, b) => (b.KinGain * w.P.Wt[1] + b.Gain * w.P.Wt[0]).CompareTo(a.KinGain * w.P.Wt[1] + a.Gain * w.P.Wt[0]));
+            for (int i = 0; i < l.Count && i < 2; i++) ps.Add(l[i]);
+        }
+
         // 许诺：同一提议再立心魔誓（天道记下，违背心魔 +1）。立不立同一打分：多花工夫；对方信不信由他自己算
         public static Plan Sworn(Will w, Plan offer)
         {
@@ -149,6 +173,15 @@ namespace Xianxia.Volition
         static Plan Answer(Will w, int who, Offer o, long tick)
         {
             var ob = w.Body(who); if (ob == null) return null;
+            if (o.Want == Mate)
+            {   // 应允同房：同一式替自己算
+                var pm = new Plan { Other = who };
+                if (!w.Child(who, tick, pm)) return null;
+                var (mx, my) = w.PosOf(who) ?? (w.Mx, w.My);
+                if (Will.Dist(w.Mx, w.My, mx, my) > BodyRules.Reach * WorldField.CellMeters) pm.Add(Verbs.Walk(w.B, mx / WorldField.CellMeters, my / WorldField.CellMeters));
+                pm.Add(new A { Verb = Verb.Mate, Other = ob, Sec = 600 });
+                return pm;
+            }
             Thing want = null;
             foreach (var x in w.Held()) if (x.Id == o.WantId) want = x;
             if (want == null) foreach (var x in w.Held()) if ("持:" + (Comp)Matter.Looks(x) == o.Want) { want = x; break; }

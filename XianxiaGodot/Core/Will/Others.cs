@@ -70,7 +70,8 @@ namespace Xianxia.Volition
         public static float MassOf(Will me, int who) => me.M.Get(Subject.Body, who, "Mass")?.Value is float m && m > 0 ? m : me.B.Mass;
 
         // 我看到的他：物种、身量、年纪 → 估他的 Vital。不知他饿不饿：当他刚够一月
-        public static Vital Seen(Will me, int who)
+        public static Vital Seen(Will me, int who) => me.SeenOf(who);
+        internal static Vital See(Will me, int who)
         {
             int kind = me.KindOf(who); float mass = MassOf(me, who);
             var v = new Vital();
@@ -89,6 +90,8 @@ namespace Xianxia.Volition
                 v.Pn = BodyRules.ProtNeedOf(age); v.Pr = v.Pn;   // 当他蛋白也刚够一月
             }
             v.R = v.N; v.Tc = 37;
+            if (me.M.Get(Subject.Body, who, "Cry")?.Tick >= me.Tick) v.R = 0;   // 这会儿在哭：当他已没了储备
+            if (me.M.Get(Subject.Body, who, "Ate") is Fact af && af.Tick >= me.Tick && af.Value is float ate) v.R += ate;   // 本月见他吃了的
             return v;
         }
     }

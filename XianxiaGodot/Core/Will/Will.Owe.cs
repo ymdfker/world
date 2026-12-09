@@ -19,7 +19,7 @@ namespace Xianxia.Volition
         double _now;
 
         // 打分前的本体感：此刻的身体量与身上能吃的
-        public void Prep(long tick) { if (_stock != null && _tick == tick && !_stale) return; _tick = tick; _v = Vital.Of(B); _stock = MyStock(); _threats = null; _stale = false; }
+        public void Prep(long tick) { if (_stock != null && _tick == tick && !_stale) return; if (tick != _tick) Inspect(tick); _tick = tick; _v = Vital.Of(B); _stock = MyStock(); _threats = null; _stale = false; _kinV = null; _near = null; _prep++; }
         bool _stale = true;
 
         // 对方已给了我要的：兑现方案
@@ -62,16 +62,38 @@ namespace Xianxia.Volition
         int _tookT = -1;
 
         // 自己试一回：照哪条做法、当时在场的条件、用的东西
-        Recipe _try; HashSet<string> _tryAt; HashSet<int> _tryIds; int _tryTool;
+        Recipe _try; HashSet<string> _tryAt; HashSet<int> _tryIds; int _tryTool; double _tryT0;
         public void Chosen(Plan p)
         {
             _try = p.Recipe; if (_try == null) return;
             _tryAt = new HashSet<string>(); _tryIds = new HashSet<int>();
             foreach (var t in Held()) { _tryAt.Add("持:" + (Comp)Matter.Looks(t)); _tryIds.Add(t.Id); }
-            _tryTool = p.Thing?.Id ?? 0;
+            _tryTool = p.Thing?.Id ?? 0; _tryT0 = _tick * (double)Xianxia.Sense.Air.SecPerMonth + _now;
         }
         // 成败回写做法（成了加强、记到手多少；砸了减弱）
-        public void Result(bool worked, float kg, long tick, float pro = 0) { if (_try == null) return; M.Tried(_try, _tryAt, worked, tick, 1, kg, pro); _try = null; }
+        //   got = 到手的那件（之后每月看它坏没坏）；store = 放处温度
+        public void Result(bool worked, float kg, long tick, float pro = 0, Thing got = null, float store = float.NaN, float lag = 0)
+        {
+            if (_try == null) return;
+            M.Tried(_try, _tryAt, worked, tick, 1, kg, pro, worked && got != null ? got.Moisture : -1, lag);
+            if (worked && got != null) { if (!float.IsNaN(store)) _try.Store = store; _keep.RemoveAll(x => x.id == got.Id); _keep.Add((_try, got.Id, tick)); }
+            _try = null;
+        }
+        // 做法得来、还在身上的东西：每月本体感看一眼（腐殖占干料一半算坏）
+        readonly List<(Recipe r, int id, long at)> _keep = new List<(Recipe, int, long)>();
+        public const float RotSeen = 0.5f;
+        void Inspect(long tick)
+        {
+            for (int i = _keep.Count - 1; i >= 0; i--)
+            {
+                var (r, id, at) = _keep[i]; float m = tick - at; if (m <= 0) continue;
+                var t = Find(id);
+                if (t == null || t.Holder != B.Id || t.At != Where.Body || t.Mass <= 1e-4f) { _keep.RemoveAt(i); continue; }   // 吃了、给了：放到上回为止
+                bool bad = t.Dry > 0 && t.C[(int)Comp.Humus] / t.Dry >= RotSeen;
+                Mind.Kept(r, m, bad);
+                if (bad) _keep.RemoveAt(i);
+            }
+        }
         // 做完了：本体感 / 记忆里看结果出没出来
         void Judge()
         {
@@ -87,32 +109,48 @@ namespace Xianxia.Volition
                 int eq = o.IndexOf('='); var f = eq > 0 && _tryTool != 0 ? M.Get(Xianxia.Sense.Subject.Thing, _tryTool, o.Substring(0, eq)) : null;
                 ok = f?.Value != null && f.Value.ToString() == o.Substring(eq + 1);
             }
-            Result(ok, kg, _tick);
+            Result(ok, kg, _tick, lag: (float)(_tick * (double)Xianxia.Sense.Air.SecPerMonth + _now - _tryT0));   // 动手到看结果的时长
         }
 
-        void Chose(Plan p, double now)
+        // 定下一个方案（驱动或搭架调）：记下手上的试、拿、许的、问过的、哭着的
+        public void Chose(Plan p, double now)
         {
             Chosen(p);
             _took = 0;
             foreach (var a in p.Acts) if (a.Verb == Verb.Take && p.From != null && p.From.Of == Xianxia.Sense.Subject.Thing) { _took = p.From.Id; _tookT = a.Target == null ? p.From.Id : -1; }
-            if (p.Note is Offer o) { var b = new HashSet<int>(); foreach (var t in Held()) b.Add(t.Id); _owe.Add(new Owe { O = o, Before = b, At = now }); }
+            if (p.Note is Offer om && om.Want == Speech.Mate) Asked[om.To] = _tick;
+            foreach (var a in p.Acts) if (a.Verb == Verb.Speak && a.Said == null) Cried = _tick;
+            if (p.Fed > 0 && p.Other != 0)
+            {   // 喂了他多少：本月记着（看他饿不饿时算上）
+                float had = M.Get(Xianxia.Sense.Subject.Body, p.Other, "Ate") is Fact af && af.Tick == _tick && af.Value is float x ? x : 0;
+                M.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = p.Other, Prop = "Ate", Value = had + p.Fed, Tick = _tick, X = Mx, Y = My, Clarity = Xianxia.Sense.Organs.SelfClarity }, _tick);
+            }
+            if (p.Note is Offer o && o.Want != Speech.Mate) { var b = new HashSet<int>(); foreach (var t in Held()) b.Add(t.Id); _owe.Add(new Owe { O = o, Before = b, At = now }); }
             else if (p.Note is Owe e) _owe.Remove(e);
             else if (p.Note is Fact f && f.Hand == 0 && M.Get(f.Key) is Fact mine && mine.X == f.X && mine.Y == f.Y) M.Recall(f.Key, _tick);   // 说真话：回想一次
         }
+
+        public readonly Dictionary<int, long> Asked = new Dictionary<int, long>();   // 向谁提过同房、何时（月）
+        public long Cried = -1;                                                     // 上回哭是何时（月）
 
         // 一份吃的若留着，归我或我别的血亲（只一个人吃得上，取值最大的）
         public float KeepValue(Lot lot, int except)
         {
             float best = P.Wt[0] * GainAdd(_v, _stock, lot);
-            foreach (var prop in new[] { "MotherId", "FatherId" })
-                foreach (var f in M.With(prop))
-                {
-                    int k = f.Id == B.Id && f.Value is int par ? par : f.Value is int v && v == B.Id ? f.Id : 0;
-                    if (k == 0 || k == except || k == B.Id) continue;
-                    var st = StockOf(k);
-                    best = Math.Max(best, P.Wt[1] * Relate(k) * GainAdd(Others.Seen(this, k), st, lot));
-                }
+            if (_kinV == null)
+            {
+                _kinV = new List<(int, Vital, List<Lot>)>();
+                foreach (var prop in new[] { "MotherId", "FatherId" })
+                    foreach (var f in M.With(prop))
+                    {
+                        int k = f.Id == B.Id && f.Value is int par ? par : f.Value is int v && v == B.Id ? f.Id : 0;
+                        if (k != 0 && k != B.Id) _kinV.Add((k, Others.Seen(this, k), StockOf(k)));
+                    }
+            }
+            foreach (var (k, his, st) in _kinV)
+                if (k != except) best = Math.Max(best, P.Wt[1] * Relate(k) * GainAdd(his, st, lot));
             return best;
         }
+        List<(int id, Vital v, List<Lot> st)> _kinV;   // 本回想事时记得的爹娘子女（每次 Prep 重算）
     }
 }

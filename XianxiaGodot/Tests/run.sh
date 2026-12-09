@@ -9,7 +9,8 @@ V=$(ls $E/shared/Microsoft.NETCore.App | head -1)
 O=/tmp/xxg_tests; mkdir -p $O
 $E/dotnet $C -nologo -optimize+ -target:exe -langversion:9.0 -nowarn:0169,0649,0414 -out:$O/t.dll \
   $(ls $R/*.dll | sed 's/^/-r:/') $(find Core -name '*.cs') Tests/*.cs
-echo "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"$V\"}}}" > $O/t.runtimeconfig.json
+echo "{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"$V\"},\"configProperties\":{\"System.GC.Server\":true}}}" > $O/t.runtimeconfig.json
+# 服务器 GC：多代搭架并行想事时分配多，工作站 GC 拖成串行
 # 不带参数：非计时用例按类分片并行，计时用例最后串行
 if [ $# -eq 0 ]; then
   N=${XXJ:-6}; rc=0

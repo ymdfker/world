@@ -34,6 +34,7 @@ namespace Xianxia.Volition
         public object Note;                        // 说出的话（提议等）
         public bool Keep;                          // 接着做手上的
         public Recipe Recipe;                      // 照哪条做法做（做完回看成没成）
+        public float Fed;                          // 喂给 Other 的可消化 kg
         public A Add(A a) { Acts.Add(a); Sec += a.Sec; return a; }
         // 方案做完我在哪（大格）
         public (float x, float y) End(B b) { for (int i = Acts.Count - 1; i >= 0; i--) if (Acts[i].Verb == Verb.Walk) return (Acts[i].X, Acts[i].Y); return (b.X, b.Y); }
@@ -44,7 +45,7 @@ namespace Xianxia.Volition
         // 列方案：先地上的、再持有人、再做法；按「近 × 把握」截到 cands
         public static List<Plan> Plans(Will w, Goal g, int depth, int cands, long tick)
         {
-            var all = new List<Plan>();
+            var all = new List<Plan>(); List<(Thing t, Fact f, int holder, float p, Lot lot)> held = null;
             var m = w.M;
             foreach (var f in m.With("Looks"))
             {
@@ -59,14 +60,21 @@ namespace Xianxia.Volition
                     if (holder == w.B.Id) continue;                                    // 已在身上
                     var lot = w.LotOf(f.Id, c);
                     if (holder == 0) all.Add(Take(w, t, f, p, lot, g));
-                    else
-                    {
-                        var pl = Pull(w, t, f, holder, p, lot, g); if (pl != null) all.Add(pl);
-                        if (w.P.Speaks) { var o = Speech.OfferPlan(w, t, f, holder, p, lot); if (o != null) { all.Add(o); all.Add(Speech.Sworn(w, o)); } }
-                    }
+                    else if (w.Body(holder) != null) (held ??= new List<(Thing, Fact, int, float, Lot)>()).Add((t, f, holder, p, lot));
+
                 }
                 else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && w.Edible((Comp)c) > 0)
                 { var h = Hunt(w, f, p, (Comp)c); if (h != null) all.Add(h); }
+            }
+            if (held != null)
+            {   // 别人身上的：先按「把握 × 量」挑前 HeldCands 件再细算（拉、提议、许诺）
+                held.Sort((a, b) => (b.p * b.lot.Kg).CompareTo(a.p * a.lot.Kg));
+                for (int i = 0; i < held.Count && i < HeldCands; i++)
+                {
+                    var (t, f, holder, p, lot) = held[i];
+                    var pl = Pull(w, t, f, holder, p, lot, g); if (pl != null) all.Add(pl);
+                    if (w.P.Speaks) { var o = Speech.OfferPlan(w, t, f, holder, p, lot); if (o != null) { all.Add(o); all.Add(Speech.Sworn(w, o)); } }
+                }
             }
             if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) Graze(w, all);
             if (depth > 0)
@@ -78,7 +86,12 @@ namespace Xianxia.Volition
                     foreach (var kv in r.Conds)
                         if (kv.Key.StartsWith("持:") && !w.Holds(kv.Key)) { var s = Plans(w, new Goal(kv.Key), depth - 1, 2, tick); if (s.Count > 0) sub.Add(s[0]); }
                     var mk = Make(w, r, sub, depth, tick);
-                    if (food) { var c = Enum.Parse<Comp>(r.Outcome.Substring(2)); mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = w.KeepOfComp(c), Pro = w.B.Species < 0 ? (r.Got > 0 ? r.GotPro : c == Comp.Protein ? 1 : 0) : 0 }; }   // 记得的到手里蛋白多少
+                    if (food)
+                    {
+                        var c = Enum.Parse<Comp>(r.Outcome.Substring(2)); float keep = w.KeepOfRecipe(r, c);
+                        if (r.Reuse) { if (!Redo(w, mk, c, keep)) continue; }   // 把手上一件变成另一态
+                        else mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = keep, Pro = w.B.Species < 0 ? (r.Got > 0 ? r.GotPro : c == Comp.Protein ? 1 : 0) : 0 };   // 记得的到手里蛋白多少
+                    }
                     all.Add(mk);
                 }
             all.Sort((a, b) => Near(b).CompareTo(Near(a)));
@@ -103,6 +116,17 @@ namespace Xianxia.Volition
                 var pl = new Plan { Get = new Lot { Kg = kg * dig, Keep = 1 } };
                 pl.Add(new A { Verb = Verb.Eat, Prey = prey, Sec = 600 }); all.Add(pl);
             }
+        }
+        public const int HeldCands = 3;   // 别人身上的，细算前几件（拉、提议各要替他算一遍）
+        // 变态的做法：手上放得最短的一件同成分东西换成能放 keep 的同量一件；值 = 换前换后之差
+        static bool Redo(Will w, Plan mk, Comp c, float keep)
+        {
+            Thing best = null; float bk = float.MaxValue;
+            foreach (var t in w.Held()) if (Matter.Looks(t) == (int)c && t.Mass > 1e-4f) { float k = w.KeepOf(t); if (k < bk) { bk = k; best = t; } }
+            if (best == null || bk >= keep) return false;
+            var l = w.LotOf(best); var after = w.Stock.FindAll(x => x.Id != best.Id); after.Add(new Lot { Kg = l.Kg, Keep = keep, Pro = l.Pro });
+            mk.Gain = mk.P * w.Gain(w.V0, w.Stock, after, keep); mk.Thing = best;
+            return true;
         }
         static float Near(Plan p) => p.P / (1 + (float)p.Sec / 3600);
         static bool Want(Will w, Goal g, Comp c) => g.Food ? w.Edible(c) > 0 : g.Want == "持:" + c;
