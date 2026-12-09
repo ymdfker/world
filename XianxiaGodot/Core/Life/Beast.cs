@@ -59,7 +59,7 @@ namespace Xianxia.Life
             if (b.Mass <= 0 || b.Species < 0 || L.F.Matter == null) return null;
             var sp = Species.All[b.Species]; float dry = b.Mass * sp.DryFrac, water = b.Mass - dry;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
-            var t = L.F.Matter.Make(fx, fy, (Comp.Fiber, dry * sp.Fiber), (Comp.Sugar, dry * sp.Sugar), (Comp.Fat, dry * sp.Fat), (Comp.Water, water));
+            var t = L.F.Matter.Make(fx, fy, (Comp.Fiber, dry * sp.Fiber), (Comp.Sugar, dry * sp.Sugar), (Comp.Fat, dry * sp.Fat), (Comp.Protein, dry * sp.Protein), (Comp.Water, water));
             L.F.Water.Sea -= water / 1000; b.Mass = 0;
             return t;
         }

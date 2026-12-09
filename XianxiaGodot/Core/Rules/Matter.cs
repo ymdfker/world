@@ -8,21 +8,24 @@ using Xianxia.Sense;
 
 namespace Xianxia.Rules
 {
-    public enum Comp : byte { Water, Fiber, Sugar, Fat, Char, Mineral, Metal, Humus }
+    public enum Comp : byte { Water, Fiber, Sugar, Fat, Char, Mineral, Metal, Humus, Protein }   // 蛋白追加在末尾：旧下标不动
 
     public static class Comps
     {
-        public const int N = 8;
-        //                                      水     纤维   糖     脂肉   炭     矿物   金属   腐殖
-        public static readonly float[] Density = { 1000, 600, 1500, 950, 400, 2600, 7800, 1200 };          // kg/m³
-        public static readonly float[] Cp      = { 4.2f, 1.7f, 1.3f, 2.5f, 0.8f, 0.8f, 0.45f, 1.5f };     // kJ/(kg·°C)
-        public static readonly float[] Ignite  = { 1e9f, 300, 280, 250, 400, 1e9f, 1e9f, 1e9f };          // 燃点 °C
-        public static readonly float[] HeatMJ  = { 0, 17, 16, 30, 30, 0, 0, 0 };                          // 燃烧热 MJ/kg
-        public static readonly float[] Hard    = { 0, 2, 1, 0.5f, 1, 5, 7, 0.5f };                        // 整块时的硬度
-        public static readonly float[] Strong  = { 0, 40, 2, 5, 3, 30, 200, 1 };                          // 整块时的强度
-        public static readonly float[] Rot     = { 0, 0.02f, 0.5f, 0.6f, 0, 0, 0, 0 };                    // 20 °C、湿透时每月烂掉的比例
-        public static readonly float[] Absorb  = { 0, 0.6f, 0.6f, 0.6f, 0.3f, 0.15f, 0, 0.6f };          // 每 kg 干料散着时能吸多少 kg 水
-        public static bool Fuel(int c) => c == (int)Comp.Fiber || c == (int)Comp.Sugar || c == (int)Comp.Fat || c == (int)Comp.Char;
+        public const int N = 9;
+        //                                      水     纤维   糖     脂     炭     矿物   金属   腐殖   蛋白
+        public static readonly float[] Density = { 1000, 600, 1500, 950, 400, 2600, 7800, 1200, 1350 };          // kg/m³
+        public static readonly float[] Cp      = { 4.2f, 1.7f, 1.3f, 2.5f, 0.8f, 0.8f, 0.45f, 1.5f, 1.6f };     // kJ/(kg·°C)
+        public static readonly float[] Ignite  = { 1e9f, 300, 280, 250, 400, 1e9f, 1e9f, 1e9f, 250 };          // 燃点 °C
+        public static readonly float[] HeatMJ  = { 0, 17, 16, 30, 30, 0, 0, 0, 17 };                          // 燃烧热 MJ/kg
+        public static readonly float[] Hard    = { 0, 2, 1, 0.5f, 1, 5, 7, 0.5f, 0.5f };                        // 整块时的硬度
+        public static readonly float[] Strong  = { 0, 40, 2, 5, 3, 30, 200, 1, 5 };                          // 整块时的强度
+        public static readonly float[] Rot     = { 0, 0.002f, 0.15f, 0.05f, 0, 0, 0, 0, 0.3f };                // 20 °C、湿透时每天烂的速率（1/天）：生肉两三天坏（蛋白）；落叶一两年（纤维）
+        public static readonly float[] Absorb  = { 0, 0.6f, 0.6f, 0.6f, 0.3f, 0.15f, 0, 0.6f, 0.6f };
+        public static readonly int[] Organic  = { 1, 2, 3, 8 };      // 会烂、能吃的
+        public static readonly int[] Burnable = { 1, 2, 3, 4, 8 };   // 能烧的          // 每 kg 干料散着时能吸多少 kg 水
+        public static bool Fuel(int c) => Array.IndexOf(Burnable, c) >= 0;
+        public const float FatK = 2.2f;   // 每 kg 脂的能量折糖当量：37 / 17 MJ/kg
         public const float CookT = 70, HotT = 60, SinterT = 800, SmeltT = 1100, MeltMetal = 1500;
         public const float WetMax = 0.25f;     // 含水超过这个点不着
         public const float WetOut = 0.35f;     // 烧着的东西含水超过这个就灭
@@ -39,6 +42,7 @@ namespace Xianxia.Rules
         public float Temp = 15, Block, Cook;
         public bool Burning, Sealed;               // Sealed：所在容器密封（没有空气）
         public Where At; public int Fx, Fy, Holder;   // Fx, Fy 只对地上的东西有意义；在身上的东西的位置由持有者推出（Matter.Pos），不存副本
+        public bool Worn;                          // 在身上时：穿着（保温）；换手、放下即脱
         public bool Stowed;                        // 在身上时：false 拿在手里（看得见），true 收在囊中（看不见）
         public float Edge;                         // 着力处接触面积 m²；0 = 按体积估（钝）。锋利 = 接触面小
         public float Notch, Dry0;                  // 缺口累计削去 kg；开缺口时的干料（断的判据）。CopyState 不复制
@@ -48,12 +52,15 @@ namespace Xianxia.Rules
         public float Moisture { get { float m = Mass; return m > 0 ? C[(int)Comp.Water] / m : 0; } }
         public float HeatCap { get { float s = 0; for (int k = 0; k < Comps.N; k++) s += C[k] * Comps.Cp[k]; return s; } }
         public float Volume { get { float s = 0; for (int k = 0; k < Comps.N; k++) s += C[k] / Comps.Density[k]; return s; } }
-        public float FuelMass => C[1] + C[2] + C[3] + C[4];
-        public float IgniteAt { get { float t = 1e9f; for (int k = 1; k <= 4; k++) if (C[k] > 0.05f * Dry) t = Math.Min(t, Comps.Ignite[k]); return t; } }
+        public float FuelMass { get { float s = 0; foreach (int c in Comps.Burnable) s += C[c]; return s; } }
+        public float IgniteAt { get { float t = 1e9f; foreach (int k in Comps.Burnable) if (C[k] > 0.05f * Dry) t = Math.Min(t, Comps.Ignite[k]); return t; } }
         public float Hardness => Weighted(Comps.Hard) * (0.3f + 0.7f * Block);
         public float Strength => Weighted(Comps.Strong) * (0.1f + 0.9f * Block);
         public float Contact => Edge > 0 ? Edge : 0.1f * MathF.Pow(Math.Max(1e-6f, Volume), 2f / 3);
-        public float Digestible => (C[2] + C[3]) * (0.5f + 0.5f * Cook);
+        public float Starch => C[2] * (0.5f + 0.5f * Cook);                        // 生淀粉只化一半
+        public float Protein => C[8] * (0.9f + 0.1f * Cook);                       // 生肉蛋白约 90 % 可消化
+        public float FatE => Comps.FatK * C[3] * (0.9f + 0.1f * Cook);
+        public float Digestible => Starch + FatE + Protein;                        // 看上去能吃多少（总能含蛋白，糖当量 kg）
         float Weighted(float[] p) { float d = Dry; if (d <= 0) return 0; float s = 0; for (int k = 1; k < Comps.N; k++) s += C[k] * p[k]; return s / d; }
         public Thing CopyState() { var t = new Thing { Temp = Temp, Block = Block, Cook = Cook, Sealed = Sealed, At = At, Fx = Fx, Fy = Fy, Holder = Holder, Stowed = Stowed, Edge = Edge }; return t; }
     }

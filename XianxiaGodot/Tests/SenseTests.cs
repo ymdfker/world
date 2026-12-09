@@ -75,7 +75,7 @@ public static class SenseTests
         {
             var w = W; w.Tick = 5; w.Hour = 12;   // 6 月：东南风，吹向西北
             var (wx, wy) = Climate.WindDir(w.Month);
-            var corpse = w.Matter.Make(900, 600, (Comp.Fat, 8), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
+            var corpse = w.Matter.Make(900, 600, (Comp.Fat, 2), (Comp.Protein, 6), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
             var down = At(900.5f + 30 * wx, 600.5f + 30 * wy); var up = At(900.5f - 30 * wx, 600.5f - 30 * wy);
             float C(Body me) => Sense(me).Where(p => p.By == Channel.Scent && p.What != null || (p.By == Channel.Scent && !p.Body && p.X == 900.5f)).Select(p => p.Clarity).DefaultIfEmpty(0).Max();
             w.Air.Clear(); Breathe(12);
@@ -94,7 +94,7 @@ public static class SenseTests
         {
             var w = W; w.Tick = 5; w.Hour = 12; w.Air.Clear();
             var (wx, wy) = Climate.WindDir(w.Month);
-            var corpse = w.Matter.Make(1000, 620, (Comp.Fat, 8), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
+            var corpse = w.Matter.Make(1000, 620, (Comp.Fat, 2), (Comp.Protein, 6), (Comp.Sugar, 2), (Comp.Fiber, 10), (Comp.Water, 50));
             var down = At(1000.5f + 30 * wx, 620.5f + 30 * wy); var up = At(1000.5f - 30 * wx, 620.5f - 30 * wy);
             float C(Body me) => Sense(me).Where(p => p.By == Channel.Scent && !p.Body && p.What != null && p.What.Id == corpse.Id || p.By == Channel.Scent && !p.Body && p.X == 1000.5f).Select(p => p.Clarity).DefaultIfEmpty(0).Max();
             Breathe(12);

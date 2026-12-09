@@ -23,19 +23,20 @@ public sealed class Pop : IDisposable
     {
         var b = BodyRules.Born(Bs, x, y, age, W.Tick, U); b.Female = female; b.Life = 60 + 15 * (float)U(); Group[b.Id] = group;
         var m = Ms.Of(b);
-        foreach (var (a, o, s) in lore) m.Inherit(new Recipe { Act = a, Outcome = o, Strength = s, Got = 10, Via = new[] { Ancestors.Elder } }, W.Tick);
+        foreach (var (a, o, s) in lore) m.Inherit(new Recipe { Act = a, Outcome = o, Strength = s, Got = 10, GotPro = ProFrac * 10, Via = new[] { Ancestors.Elder } }, W.Tick);
         return b;
     }
     public IEnumerable<Body> Alive => Bs.All.Where(b => b.Alive);
     public Recipe Top(Body b, string outcome) => Ms.Of(b).Recipes.Where(r => r.Outcome == outcome).OrderByDescending(r => r.Strength).FirstOrDefault();
     public float Wt(int group, int i) { var l = Alive.Where(b => Group[b.Id] == group).ToList(); return l.Count == 0 ? 0 : l.Average(b => b.Drive[i] / b.Drive.Sum()); }
     static float D(Body a, Body b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+    public const float ProFrac = 0.2f;   // 搭架的干粮：可消化里蛋白占 0.2（同 Give 的配比）
     public Thing Give(Body b, float dig)
     {
         var old = _made.FirstOrDefault(x => x.Holder == b.Id && x.At == Where.Body && x.Mass > 1e-4f);   // 收的都装进一个袋（一件东西）
-        var t = WTH.Food(W, b, Comp.Sugar, dig / 0.3f); t.Cook = 1; float k = t.Digestible > 0 ? dig / t.Digestible : 1;   // 补成恰好 dig kg 可消化
-        t.C[(int)Comp.Water] = 0.1f * t.C[(int)Comp.Sugar];                      // 晒干的（湿的几天就烂）
-        for (int c = 0; c < t.C.Length; c++) t.C[c] *= k;   // 熟的（生谷只化一半，喂奶的母亲胃装不下）
+        // 熟的干粮：糖 0.8 + 蛋白 0.2（干物比；狩猎采集饮食蛋白约 20 %），含水 10 %（晒干的不烂；生淀粉只化一半、喂奶的母亲胃装不下，故熟的）
+        var t = W.Matter.Make((int)b.X, (int)b.Y, (Comp.Sugar, 0.8f), (Comp.Protein, 0.2f), (Comp.Water, 0.1f)); t.At = Where.Body; t.Holder = b.Id; t.Cook = 1;
+        float k = dig / t.Digestible; for (int c = 0; c < t.C.Length; c++) t.C[c] *= k;   // 补成恰好 dig kg 可消化
         if (old == null) { _made.Add(t); return t; }
         for (int c = 0; c < t.C.Length; c++) old.C[c] += t.C[c];
         W.Matter.Remove(t); return old;
@@ -70,7 +71,7 @@ public sealed class Pop : IDisposable
             float y = Yield(p.Recipe.Act, Group[b.Id], Month); bool ok = y > 0, food = w.FoodOutcome(p.Recipe.Outcome);
             float kg = food ? y : 0;                                       // 非吃的做法：成了只是成了（练手）
             if (ok && food) Give(b, kg);
-            w.Result(ok, kg, tick);
+            w.Result(ok, kg, tick, ProFrac * kg);
             Did[b.Id] = (p.Recipe, ok, kg);
         }
         // ③ 看：近处的人做了什么、成没成（成与不成都记）
@@ -82,7 +83,7 @@ public sealed class Pop : IDisposable
                 var o = Bs.Get(kv.Key); if (o == a || D(a, o) > See) continue;
                 Show(m, o);
                 var (r, ok, kg) = kv.Value; var present = r.Conds.Keys.Where(c => !c.StartsWith("持:")).ToList();
-                if (ok) m.Watch(r.Act, r.Outcome, present, tick, o.Id, 1, kg);
+                if (ok) m.Watch(r.Act, r.Outcome, present, tick, o.Id, 1, kg, ProFrac * kg);
                 else m.SawFail(r.Act, present, tick, o.Id, 1);
             }
         }
@@ -115,7 +116,7 @@ public sealed class Pop : IDisposable
     {
         foreach (var th in Stock(from.Id))
         {
-            float lack = need - to.Eaten; if (lack <= 1e-4f) break;
+            float lack = need - (to.Eaten + to.EatenPro); if (lack <= 1e-4f) break;
             float wet = lack / Math.Max(1e-3f, th.Digestible / th.Mass);
             if (from == to) BodyRules.Eat(to, th, wet, W); else BodyRules.Feed(from, to, th, wet, W);
         }

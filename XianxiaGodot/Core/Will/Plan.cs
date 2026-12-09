@@ -78,7 +78,7 @@ namespace Xianxia.Volition
                     foreach (var kv in r.Conds)
                         if (kv.Key.StartsWith("持:") && !w.Holds(kv.Key)) { var s = Plans(w, new Goal(kv.Key), depth - 1, 2, tick); if (s.Count > 0) sub.Add(s[0]); }
                     var mk = Make(w, r, sub, depth, tick);
-                    if (food) { var c = Enum.Parse<Comp>(r.Outcome.Substring(2)); mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = w.KeepOfComp(c) }; }
+                    if (food) { var c = Enum.Parse<Comp>(r.Outcome.Substring(2)); mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = w.KeepOfComp(c), Pro = w.B.Species < 0 ? (r.Got > 0 ? r.GotPro : c == Comp.Protein ? 1 : 0) : 0 }; }   // 记得的到手里蛋白多少
                     all.Add(mk);
                 }
             all.Sort((a, b) => Near(b).CompareTo(Near(a)));
@@ -98,7 +98,7 @@ namespace Xianxia.Volition
                 if (D <= 0) continue;
                 var ps = Xianxia.Life.Species.All[prey];
                 float kg = Math.Min(sp.Attack * w.B.Mass * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
-                float dig = ps.Fiber * w.Edible(Comp.Fiber) + ps.Sugar * w.Edible(Comp.Sugar) + ps.Fat * w.Edible(Comp.Fat);
+                float dig = ps.Fiber * w.Edible(Comp.Fiber) + ps.Sugar * w.Edible(Comp.Sugar) + ps.Fat * w.Edible(Comp.Fat) + ps.Protein * w.Edible(Comp.Protein);
                 if (kg * dig <= 0) continue;
                 var pl = new Plan { Get = new Lot { Kg = kg * dig, Keep = 1 } };
                 pl.Add(new A { Verb = Verb.Eat, Prey = prey, Sec = 600 }); all.Add(pl);

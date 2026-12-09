@@ -49,6 +49,19 @@ namespace Xianxia.Body
         public int[] FetusElem = new int[Xue]; public float[] FetusCap0 = new float[Xue];
         public long LactUntil = -1;
 
+        // ---------- 蛋白（身体第 1 组） ----------
+        public float EatenPro, ProtRes, ProtDef, Stunt, FetusLack;   // 本月吃进的蛋白 kg；可动用储备；累计亏；发育差 0..1；胎里亏
+        public float ProtRebuilt, ProtBurned, ProtWaste;             // 累计账：还亏重建、折能、排掉
+        public float[] Ate = new float[Comps.N];                     // 累计吞下的各成分 kg（守恒对账）
+
+        // ---------- 秒级生理：环境、体温、含水、伤 ----------
+        public Env Env;                                   // 所处环境（Clock 算；On = false 不推进）
+        public float Tc = 37;                             // 核心体温 °C
+        public float WaterLack, WaterOut, Drank;          // 缺的水 kg；待归海的失水 kg（Flush 结清）；累计喝下 kg
+        public double HeatMade, HeatLost, HeatFire;       // 热账 J：产热、散失（含出汗）、受火
+        public float Wound, Bruise, Bleed, Bled, BloodOut, BledOut;   // 切口 kg、挫伤、出血率 kg/s、已失血 kg、待落地 kg、累计落地 kg
+        public string Doom;                               // 秒级过程判下的死因（Flush 执行）
+
         // ---------- 感知、誓 ----------
         public bool Asleep;                           // 睡着时感官几乎关闭；由动作层 Verb.Sleep 置、睡完清
         public float EyeK = 1, EarK = 1, NoseK = 1;   // 2a：眼、耳、鼻灵敏度倍数（人 = 1；动物按物种）

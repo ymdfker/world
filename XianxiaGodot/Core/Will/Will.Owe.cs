@@ -71,7 +71,7 @@ namespace Xianxia.Volition
             _tryTool = p.Thing?.Id ?? 0;
         }
         // 成败回写做法（成了加强、记到手多少；砸了减弱）
-        public void Result(bool worked, float kg, long tick) { if (_try == null) return; M.Tried(_try, _tryAt, worked, tick, 1, kg); _try = null; }
+        public void Result(bool worked, float kg, long tick, float pro = 0) { if (_try == null) return; M.Tried(_try, _tryAt, worked, tick, 1, kg, pro); _try = null; }
         // 做完了：本体感 / 记忆里看结果出没出来
         void Judge()
         {

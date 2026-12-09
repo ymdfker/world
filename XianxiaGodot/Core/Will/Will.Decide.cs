@@ -67,11 +67,11 @@ namespace Xianxia.Volition
             if (!Given) Things = null;
             _now = now; _stale = true; Prep(tick); Outcome();
             var v = _v; var stock = _stock;
-            var ve = v; ve.R += Usable(v.N, stock); ve.Ext = StayThreat();
+            var u = Usable(v, stock, P.MaxKeep); var ve = v; ve.R += u.E; ve.Pr += u.P; ve.Ext = StayThreat();
             urgent = Vital.Risk(ve, P.Horizon) > P.Urgent || Fighting(now);
             int depth = urgent ? Math.Min(1, P.Depth) : P.Depth;
             var ps = new List<Plan> { Rest() };
-            if (Vital.Starve(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
+            if (Vital.Starve(ve, P.MaxKeep) + Vital.ProtLack(ve, P.MaxKeep) > 0) ps.AddRange(Chain.Plans(this, Goal.Eat, depth, P.Cands, tick));
             if (!urgent)
             {
                 HashSet<string> done = null;

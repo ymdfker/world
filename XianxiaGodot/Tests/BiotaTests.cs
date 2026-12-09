@@ -59,7 +59,7 @@ public static class BiotaTests
         T.Case("生物·物种表：12 种；身体配比和为 1；主属性由成分算出；动物的需要按 NeedOverride", () =>
         {
             T.Eq(12, Species.All.Length, "12 种");
-            foreach (var sp in Species.All) { T.Near(1, sp.Fiber + sp.Sugar + sp.Fat, 1e-4, sp.Name + " 配比"); T.True(sp.Aff > 0, sp.Name + " 有亲近"); }
+            foreach (var sp in Species.All) { T.Near(1, sp.Fiber + sp.Sugar + sp.Fat + sp.Protein, 1e-4, sp.Name + " 配比"); T.True(sp.Aff > 0, sp.Name + " 有亲近"); }
             T.Eq(2, Species.All[Species.Fish].Elem, "鱼多水，亲近水");
             var bs = new Bodies(); var b = BTH.Person(bs, 30, 30, 30, BTH.None(), 0);
             T.Near(BodyRules.NeedAdult, BodyRules.Need(b), 1e-5, "人照旧");

@@ -5,7 +5,7 @@ using Xianxia.Rules;
 
 namespace Xianxia.Act
 {
-    public enum Verb : byte { Wait, Walk, Take, Put, Give, Force, Dig, Pile, Place, Eat, Drink, Feed, Speak, Swear, Write, Read, Sleep }
+    public enum Verb : byte { Wait, Walk, Take, Put, Give, Force, Dig, Pile, Place, Eat, Drink, Feed, Speak, Swear, Write, Read, Sleep, Wear, Doff }
     public enum Mode : byte { None, Strike, Press, Rub, Pull }
 
     // 用力：方式、大小（N）、速度（m/s，磨、拉的相对速度）、时长（s）

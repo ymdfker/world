@@ -16,6 +16,7 @@ namespace Xianxia.Rules
             new[] { 0.1f, 0f,   0f,   0f,   0.7f },   // 矿物
             new[] { 0.9f, 0f,   0f,   0f,   0.1f },   // 金属
             new[] { 0f,   0.3f, 0.2f, 0f,   0.5f },   // 腐殖
+            new[] { 0f,   0.3f, 0.2f, 0.2f, 0f   },   // 蛋白（同脂）
         };
         public const float StoreK = 0.2f;
 

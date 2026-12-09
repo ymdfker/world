@@ -85,7 +85,7 @@ namespace Xianxia.Life
             for (int s = 0; s < NS; s++) { var m = Mass[s]; var e = Ed[s]; for (int i = 0; i < m.Length; i++) t += (double)m[i] + e[i]; }
             foreach (var v in Lit) t += v;
             var mt = _f.Matter;
-            if (mt != null) { foreach (var th in mt.All) t += (double)th.C[1] + th.C[2] + th.C[3] + th.C[(int)Comp.Humus]; foreach (var v in mt.Humus) t += v; }
+            if (mt != null) { foreach (var th in mt.All) t += (double)th.C[1] + th.C[2] + th.C[3] + th.C[(int)Comp.Protein] + th.C[(int)Comp.Humus]; foreach (var v in mt.Humus) t += v; }
             foreach (var b in Beasts.All) if (b.Alive && b.Species >= 0) t += b.Mass * Sp[b.Species].DryFrac;
             return t;
         }

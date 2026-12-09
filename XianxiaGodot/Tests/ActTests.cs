@@ -221,8 +221,10 @@ public static class ActTests
             backs.Add(BTH.Keep(w, fx, fy));
             for (int y = fy - 4; y <= fy + 4; y++) for (int x = fx - 3; x <= fx + 5; x++) cells.Add((x, y));
             var tool = w.Matter.Make(fx, fy, (Comp.Mineral, 0.3f)); tool.Block = 1; tool.Edge = 2e-6f; tool.At = Where.Body; tool.Holder = b.Id;
+            var gourd = w.Matter.Make(fx, fy, (Comp.Water, 150)); gourd.Sealed = true; gourd.At = Where.Body; gourd.Holder = b.Id;   // 带水（身体第 1 组：不喝几天就渴死）
             for (int d = 0; d < 30; d++)
             {
+                b.Queue.Add(new Act { Verb = Verb.Drink, Target = gourd, Sec = 200 });
                 var log = w.Matter.Make(fx, fy, (Comp.Fiber, 5)); log.Block = 1;
                 for (int k = 0; k < 600; k++) b.Queue.Add(new Act { Verb = Verb.Force, Tool = tool, Target = log, Push = Push.Strike(400), Sec = 2 });
                 b.Queue.Add(new Act { Verb = Verb.Dig, Fx = fx + 1, Fy = fy, Push = Push.Press(300), Sec = 3600 });
@@ -230,11 +232,11 @@ public static class ActTests
                 var bed = w.Matter.Make(fx, fy, (Comp.Fiber, 1)); bed.Block = 1;
                 b.Queue.Add(new Act { Verb = Verb.Force, Tool = st, Target = bed, Push = Push.Rub(60, 1), Sec = 1800 });
                 b.Queue.Add(new Act { Verb = Verb.Sleep, Sec = 8 * 3600 });
-                Act.Wait(b, 86400 - 600 * 2 - 3600 - 1800 - 8 * 3600);
+                Act.Wait(b, 86400 - 200 - 600 * 2 - 3600 - 1800 - 8 * 3600);
             }
         }
         const float Bottom = 30;
-        double Mass() => w.Matter.All.Skip(before).Sum(t => (double)t.Mass) + cells.Sum(c => w.Shape.SoilMass(c.Item1, c.Item2, Bottom)) + (w.Water.Sea - sea0) * 1000;
+        double Mass() => w.Matter.All.Skip(before).Sum(t => (double)t.Mass) + cells.Sum(c => w.Shape.SoilMass(c.Item1, c.Item2, Bottom)) + (w.Water.Sea - sea0) * 1000 - bs.All.Sum(x => (double)x.WaterLack);   // 身体缺的水也记
         double m0 = Mass();
         var c = new Clock(w, bs); if (coarse) c.RunCoarse(Clock.Month); else c.RunFine(Clock.Month);
         var made = w.Matter.All.Skip(before).ToList();

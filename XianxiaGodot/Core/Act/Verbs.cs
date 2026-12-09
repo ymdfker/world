@@ -81,17 +81,26 @@ namespace Xianxia.Act
                 case Verb.Take: case Verb.Put: case Verb.Give: case Verb.Place:
                     if (a.Target == null) break;
                     J = a.Target.Mass * G * Lift;
-                    int from = a.Target.Holder;
+                    int from = a.Target.Holder; a.Target.Worn = false;   // 换手、放下即脱
                     if (a.Verb == Verb.Take) { a.Target.At = Where.Body; a.Target.Holder = b.Id; a.Target.Stowed = false; }
                     else if (a.Verb == Verb.Give && a.Other != null) { a.Target.Holder = a.Other.Id; a.Target.Stowed = false; }
                     else { var (fx, fy) = a.Verb == Verb.Place ? (a.Fx, a.Fy) : ((int)BodyRules.Mx(b), (int)BodyRules.My(b)); a.Target.At = Where.Ground; a.Target.Fx = fx; a.Target.Fy = fy; a.Target.Holder = 0; }
                     if (loud > 0) BodyRules.Emit(b, w, new Signal { Sound = 30 + db, Show = 0.3f, What = new Change { Of = Subject.Thing, Id = a.Target.Id, Prop = "Holder", From = from, To = a.Target.Holder } });
                     break;
+                case Verb.Wear: case Verb.Doff:
+                    if (a.Target == null || a.Target.At != Where.Body || a.Target.Holder != b.Id) break;
+                    a.Target.Worn = a.Verb == Verb.Wear; a.Target.Stowed = false; J = a.Target.Mass * G * Lift;
+                    if (loud > 0) BodyRules.Emit(b, w, new Signal { Sound = 25 + db, Show = 0.5f, What = new Change { Of = Subject.Thing, Id = a.Target.Id, Prop = "Worn", To = a.Target.Worn ? 1 : 0 } });
+                    break;
                 case Verb.Pile:
                     if (a.Target == null) break;
                     J = a.Target.Mass * G * Lift; w.Matter.PileBack(a.Target, a.Fx, a.Fy);
                     break;
-                case Verb.Eat: case Verb.Drink:
+                case Verb.Drink:
+                    if (b.Species < 0) BodyRules.Drink(b, a.Target, (float)(a.Sec / SwallowSecPerKg), w);
+                    else if (w?.Biota != null) Graze(b, w.Biota, a.Prey);   // 动物的「喝」仍走原路
+                    break;
+                case Verb.Eat:
                     if (b.Species >= 0) { if (w?.Biota != null) Graze(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里啃
                     else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
                     break;
@@ -127,7 +136,12 @@ namespace Xianxia.Act
             switch (a.Push.Mode)
             {
                 case Mode.Strike:
-                    if (a.Target == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Work.Swing, c); return sec; }   // 打身体：伤人的物理待补，只记出力
+                    if (a.Target == null)
+                    {
+                        if (a.Other != null) { if (sec >= a.Sec) Work.Hit(b, a.Tool, a.Other, a.Push, w, c, loud); }   // 打身体
+                        else Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Work.Swing, c);
+                        return sec;
+                    }
                     if (sec >= a.Sec) Work.Strike(b, a.Tool, a.Target, a.Push, w, c, loud); return sec;   // 一下没挥完不算
                 case Mode.Rub: return Work.Rub(b, a.Tool, a.Target, a.Push, sec, w, c, loud);
                 case Mode.Pull: if (a.Other != null && a.Target != null) Work.Pull(b, a.Other, a.Target, w, c, sec); return sec;

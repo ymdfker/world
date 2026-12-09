@@ -86,8 +86,9 @@ namespace Xianxia.Volition
                 v.N = age < 2 ? BodyRules.NeedInfant : age < 16 ? BodyRules.NeedChild : BodyRules.NeedAdult;
                 v.L = me.B.Life > 0 ? me.B.Life : 70; v.A = age;
                 v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3) * (age < 14 || age > 60 ? 0.5f : 1);
+                v.Pn = BodyRules.ProtNeedOf(age); v.Pr = v.Pn;   // 当他蛋白也刚够一月
             }
-            v.R = v.N;
+            v.R = v.N; v.Tc = 37;
             return v;
         }
     }

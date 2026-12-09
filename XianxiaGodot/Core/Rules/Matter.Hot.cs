@@ -64,7 +64,7 @@ namespace Xianxia.Rules
                     else
                     {
                         float fuel = t.FuelMass, dm = Math.Min(fuel, (BurnFrac * fuel + BurnMin) * air), q = 0, gone = 0, dry0 = t.Dry;
-                        for (int c = 1; c <= 4; c++)
+                        foreach (int c in Comps.Burnable)
                         {
                             if (t.C[c] <= 0) continue;
                             float part = t.C[c] / fuel * dm;
@@ -94,7 +94,7 @@ namespace Xianxia.Rules
                 // 起燃
                 if (!t.Burning && t.FuelMass > 1e-3f && t.Temp >= t.IgniteAt && t.Moisture < Comps.WetMax && air > 0) t.Burning = true;
                 // 熟化
-                if (t.Temp >= Comps.CookT && t.C[2] + t.C[3] > 0) t.Cook = Math.Min(1, t.Cook + 0.01f * (t.Temp - Comps.CookT) / 30);
+                if (t.Temp >= Comps.CookT && t.C[2] + t.C[3] + t.C[8] > 0) t.Cook = Math.Min(1, t.Cook + 0.01f * (t.Temp - Comps.CookT) / 30);
                 // 烧结
                 if (t.Temp >= Comps.SinterT && t.C[(int)Comp.Mineral] > 0.5f * t.Dry) t.Block = Math.Min(1, t.Block + 0.01f);
                 // 冶炼

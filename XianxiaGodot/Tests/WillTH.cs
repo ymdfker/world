@@ -13,7 +13,7 @@ public static class WTH
     public const long Tk = 100;
     public static float M(float cell) => cell * WorldField.CellMeters;   // 大格 → 米
     public static Body Man(Bodies bs, float x, float y, float age = 25, float reserve = 18)
-    { var b = bs.Add(new Body { X = x, Y = y, Age = age, Life = 70 }); b.Reserve = reserve; return b; }
+    { var b = bs.Add(new Body { X = x, Y = y, Age = age, Life = 70 }); b.Reserve = reserve; b.ProtRes = BodyRules.ProtResMonths * BodyRules.ProtNeed(b); return b; }
     public static Body Beast(Bodies bs, int sp, float x, float y, float mass)
     { var b = bs.Add(new Body { X = x, Y = y, Age = 3, Life = 10, Species = sp, Mass = mass }); b.Reserve = mass * 0.1f; return b; }
     // 记一样地上的东西：亲见 via 空；听说 via = {说的人}
@@ -33,4 +33,18 @@ public static class WTH
         return t;
     }
     public static Thing Ground(WorldField w, int fx, int fy, Comp c, float kg) => w.Matter.Make(fx, fy, (c, kg * 0.3f), (Comp.Water, kg * 0.7f));
+    // 瘦肉：兔肉约 水 76 %、蛋白 21 %、脂 3 %（USDA）；谷：水 12 %、糖 76 %、蛋白 10 %、纤维 2 %
+    public static Thing Meat(WorldField w, Body holder, float kg, float fat = 0.03f)
+    {
+        var t = w.Matter.Make((int)(holder?.X ?? 0), (int)(holder?.Y ?? 0), (Comp.Protein, kg * 0.21f), (Comp.Fat, kg * fat), (Comp.Water, kg * (0.79f - fat)));
+        if (holder != null) { t.At = Where.Body; t.Holder = holder.Id; }
+        return t;
+    }
+    public static Thing Grain(WorldField w, Body holder, float kg, bool cooked = true)
+    {
+        var t = w.Matter.Make((int)(holder?.X ?? 0), (int)(holder?.Y ?? 0), (Comp.Sugar, kg * 0.76f), (Comp.Protein, kg * 0.10f), (Comp.Fiber, kg * 0.02f), (Comp.Water, kg * 0.12f));
+        t.Cook = cooked ? 1 : 0;
+        if (holder != null) { t.At = Where.Body; t.Holder = holder.Id; }
+        return t;
+    }
 }

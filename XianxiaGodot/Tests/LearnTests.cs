@@ -166,7 +166,7 @@ public static class LearnTests
                 {
                     var fm = p.Ms.Of(f);
                     foreach (var t in p.W.Matter.All.Where(t => t.Holder == lucky.Id && t.At == Where.Body)) WTH.Saw(fm, t, WTH.M(20), WTH.M(20));
-                    for (int k = 0; k < 3; k++) fm.Watch(rite, "持:Sugar", new string[0], p.W.Tick, lucky.Id, 1, 30);
+                    for (int k = 0; k < 3; k++) fm.Watch(rite, "持:Sugar", new string[0], p.W.Tick, lucky.Id, 1, 30, Pop.ProFrac * 30);   // 看见他手里有了干粮（含蛋白）
                 }
                 int Use() => folk.Count(b => b.Alive && p.Did.TryGetValue(b.Id, out var d) && d.r.Act == rite);
                 int early = 0; for (int k = 0; k < 5; k++) { p.Step(); early += Use(); }
@@ -220,7 +220,7 @@ public static class LearnTests
                 using (var p = new Pop(70 + s))
                 {
                     const string farm = "Push=Press F128 v0", hone = "Push=Rub F64 v0";
-                    p.Yield = (act, g, mo) => act != farm ? 1 : g == 1 && mo % 48 >= 43 ? 0 : 40;   // 1 群每 4 年荒 5 个月（搭架代自然）；练手的结果非吃的
+                    p.Yield = (act, g, mo) => act != farm ? 1 : g == 1 && mo % 48 >= 44 ? 0 : 40;   // 1 群每 4 年荒 4 个月（搭架代自然）；练手的结果非吃的
                     for (int g = 0; g < 2; g++)
                         for (int i = 0; i < 30; i++)
                             p.Add(g, 20 + 100 * g + (i % 6) * 1.5f, 20 + (i / 6) * 1.5f, 16 + i % 20, i % 2 == 0, (farm, "持:Sugar", 10), (hone, "Sharp=True", 10));

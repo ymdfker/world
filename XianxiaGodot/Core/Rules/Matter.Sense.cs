@@ -25,19 +25,19 @@ namespace Xianxia.Rules
             if (from.At != t.At) Emit(fx, fy, new Signal { Show = Size(t), What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "At", From = from.At, To = t.At } });
         }
 
-        // 腐坏的温湿度因子（StepMonth 与气味共用）
+        // 腐烂快慢因子：温度 Q10≈2（≤0 °C 近乎停）；含水 ≤ 15 % 几乎不烂（干肉、谷）；密封 ×0.3
         public static float RotF(Thing t, float ta)
         {
             float tf = ta <= 0 ? 0.02f : (float)Math.Pow(2, (ta - 20) / 10);
-            float wf = Math.Clamp((t.Moisture - 0.1f) / 0.4f, 0, 1);
+            float wf = Math.Clamp((t.Moisture - 0.15f) / 0.35f, 0, 1);
             return tf * wf * (t.Sealed ? 0.3f : 1);
         }
+        // 成分 c 在 ta 下放 days 天烂掉的比例
+        public static float RotFrac(Thing t, int c, float ta, float days) => 1 - MathF.Exp(-Comps.Rot[c] * RotF(t, ta) * days);
         // 每月烂掉多少 kg（气味的源强）
         public static float RotRate(Thing t, float ta)
         {
-            float f = RotF(t, ta), s = 0;
-            for (int c = 1; c <= 3; c++) s += t.C[c] * Math.Min(1, Comps.Rot[c] * f);
-            return s;
+            float s = 0; foreach (int c in Comps.Organic) s += t.C[c] * RotFrac(t, c, ta, 30); return s;
         }
 
         // 用力削、刻发出的声音：硬对硬响（每 kg 料、每分钟用力）

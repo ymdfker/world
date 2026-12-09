@@ -41,6 +41,7 @@ namespace Xianxia.Body
             b.Drive = Drive.Roll(Drive.Human, rng);
             b.Life = R(rng, MortalLifeMin, MortalLifeMax);
             b.Reserve = ReserveMonths * Need(b);
+            b.ProtRes = ProtResMonths * ProtNeed(b);
             return all != null ? all.Add(b) : b;
         }
 

@@ -51,10 +51,9 @@ namespace Xianxia.Rules
                 }
                 // 腐坏
                 float dryBefore = t.Dry, rotted = 0;
-                float rf = RotF(t, ta);
-                for (int c = 1; c <= 3; c++)
+                foreach (int c in Comps.Organic)
                 {
-                    float d = t.C[c] * Math.Min(1, Comps.Rot[c] * rf);
+                    float d = t.C[c] * RotFrac(t, c, ta, 30);
                     if (d <= 0) continue;
                     t.C[c] -= d; t.C[(int)Comp.Humus] += d; rotted += d;
                 }

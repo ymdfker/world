@@ -141,7 +141,7 @@ public static class WillTests
                 var bs = new Bodies(); var ms = new Minds(); var ws = new Wills(ms, s);
                 var a = Man(bs, 30.5f, 30.5f, 40, 30); var kid = Man(bs, 30.6f, 30.5f, 14, 1); var riv = Man(bs, 30.4f, 30.5f, 30, 1);
                 var m = ms.Of(a); Parent(m, kid, a); SeeBody(m, kid); SeeBody(m, riv);
-                var g = Ground(w, 340, 340, Comp.Sugar, 3);
+                var g = w.Matter.Make(340, 340, (Comp.Sugar, 2.4f), (Comp.Water, 0.6f));   // 半干块根：放一个半月（腐烂按日速率后，湿的几天就烂）
                 Saw(m, g, M(34), M(34));
                 foreach (var (lis, isKin) in new[] { (kid, true), (riv, false) })
                 {
@@ -158,16 +158,19 @@ public static class WillTests
             T.True(rivTruth < kinTruth / 2, $"对竞争者少说真话：{rivTruth}");
             T.True(rivLie > 0, $"可能撒谎：{rivLie}");
         });
-        T.Case("决策·7 我多兔缺谷、他多谷缺兔：提议交换被接受（交易出现）", () =>
+        T.Case("决策·7 兔主缺能量、谷主缺蛋白：提议交换被接受（交易出现）", () =>
         {
             var w = BTH.W; var bs = new Bodies(); var ms = new Minds(); var ws = new Wills(ms, 3);
             var a = Man(bs, 30.5f, 30.5f, 25, 2); var b = Man(bs, 30.6f, 30.5f, 25, 2);
-            // 兔多到烂掉前吃不完（湿肉按 Comps.Rot 一个多月烂光）；谷干、放得住
-            var rabbits = Enumerable.Range(0, 120).Select(_ => Food(w, a, Comp.Fat, 1.5f)).ToList();
-            var grain = Enumerable.Range(0, 4).Select(_ => { var t = w.Matter.Make(306, 305, (Comp.Sugar, 2f), (Comp.Water, 0.2f)); t.At = Where.Body; t.Holder = b.Id; return t; }).ToList();
+            b.Female = true; b.PregnantAt = w.Tick; b.ProtRes = 0;            // 怀着孩子：蛋白要得多
+            // 兔主：几只瘦兔（蛋白折能封顶、两三天就烂）；谷主：一仓干谷（能量够半年，蛋白只够约三分之一）
+            var rabbits = Enumerable.Range(0, 6).Select(_ => Meat(w, a, 1.5f)).ToList();
+            var grain = Enumerable.Range(0, 24).Select(_ => Grain(w, b, 4f)).ToList();
             var ma = ms.Of(a); var mb = ms.Of(b); SeeBody(ma, b); SeeBody(mb, a);
             foreach (var t in grain) Saw(ma, t, M(b.X), M(b.Y));
             foreach (var t in rabbits) Saw(mb, t, M(a.X), M(a.Y));
+            { var wa = ws.Of(a); var wb = ws.Of(b); wa.World = wb.World = w; wa.All = wb.All = bs; wa.Prep(Tk); wb.Prep(Tk);
+              Console.WriteLine($"      兔主得一袋谷 {wa.GainAdd(wa.V0, wa.Stock, wa.LotOf(grain[0])):F4}、失一兔 {wa.Gain(wa.V0, wa.Stock.FindAll(x => x.Id != rabbits[0].Id), wa.Stock, 1):F4}；谷主得一兔 {wb.GainAdd(wb.V0, wb.Stock, wb.LotOf(rabbits[0])):F4}、失一袋 {wb.Gain(wb.V0, wb.Stock.FindAll(x => x.Id != grain[0].Id), wb.Stock, 6):F4}");  }
             var c = new Clock(w, bs);
             // 话经感知送到：谁 Speak 了 Offer，听者本片收到（2a 的声传播另有测试）
             List<Percept> Sense(Body x)
@@ -177,7 +180,7 @@ public static class WillTests
                     l.Add(new Percept { Tick = Tk, By = Channel.Sound, Who = o.Id, Said = o.Queue.Head.Said, SaidId = o.Queue.Head.GetHashCode(), SaidTick = Tk, Clarity = 20, Grade = Grade.Who });
                 return l;
             }
-            ws.Run(c, 600, 5, true, Sense);
+            ws.Run(c, 600, 2, true, Sense);   // 片长 < 说一句的时长（3 s）：说的话每句都送到
             int ga = grain.Count(t => t.Holder == a.Id), rb = rabbits.Count(t => t.Holder == b.Id);
             Console.WriteLine($"      兔主得谷 {ga}，谷主得兔 {rb}");
             foreach (var t in rabbits.Concat(grain)) w.Matter.Remove(t);
@@ -193,7 +196,7 @@ public static class WillTests
             var mw = ms.Of(wolf); var mh = ms.Of(hare);
             int sit = Impression.SitOf(false, true);
             for (int i = 0; i < 6; i++) { mh.Chance(Mind.KindKey(wolfSp), sit, 1); mh.Saw(Mind.KindKey(wolfSp), Effect.Harm, sit, 1); }   // 兔见过狼咬
-            mw.Note(new Fact { Of = Subject.Body, Id = hare.Id, Prop = "Looks", Value = (int)Comp.Fat, Tick = Tk, X = M(hare.X), Y = M(hare.Y), Clarity = 20 }, Tk);   // 狼记得兔是肉
+            mw.Note(new Fact { Of = Subject.Body, Id = hare.Id, Prop = "Looks", Value = (int)Comp.Protein, Tick = Tk, X = M(hare.X), Y = M(hare.Y), Clarity = 20 }, Tk);   // 狼记得兔是肉
             List<Percept> Sense(Body b)
             {
                 var o = b == wolf ? hare : wolf;
@@ -214,7 +217,7 @@ public static class WillTests
                 var m = ms.Of(b);
                 for (int k = 0; k < 20; k++)   // 每人约 60 条事实：20 样东西 × (Looks, Holder) + 20 个身体
                 {
-                    var g = Ground(w, rng.Next(100, 1100), rng.Next(100, 900), k % 2 == 0 ? Comp.Sugar : Comp.Fat, 1); foods.Add(g);
+                    var g = Ground(w, rng.Next(100, 1100), rng.Next(100, 900), k % 2 == 0 ? Comp.Sugar : Comp.Protein, 1); foods.Add(g);
                     Saw(m, g, g.Fx + 0.5f, g.Fy + 0.5f);
                 }
             }
@@ -229,7 +232,7 @@ public static class WillTests
         {
             var w = BTH.W; var bs = new Bodies(); var ms = new Minds(); var a = Man(bs, 30.5f, 30.5f, 25, 1);
             var m = ms.Of(a); var g = Ground(w, 320, 320, Comp.Sugar, 2); Saw(m, g, M(32), M(32));
-            var other = Man(bs, 31, 31); var held = Food(w, other, Comp.Fat, 1.5f); Saw(m, held, M(31), M(31));
+            var other = Man(bs, 31, 31); var held = Meat(w, other, 1.5f); Saw(m, held, M(31), M(31));
             var wl = new Will(a, m, WillParams.Human, 1) { World = w, All = bs };
             var ps = Chain.Plans(wl, Goal.Eat, WillParams.Human.Depth, WillParams.Human.Cands, Tk);
             T.True(ps.Any(p => p.Acts.Any(x => x.Verb == Verb.Take && x.Target == g)), "地上的");

@@ -58,7 +58,7 @@ namespace Xianxia.Act
             Stamina.Spend(puller, pull * Stamina.VIso * sec, c); Stamina.Spend(holder, grip * Stamina.VIso * sec, c);
             Skill.Use(holder, null, Mode.Pull, t, 1, now);
             if (pull <= grip) return false;
-            int from = t.Holder; t.Holder = puller.Id; t.Stowed = false;
+            int from = t.Holder; t.Holder = puller.Id; t.Stowed = false; t.Worn = false;
             BodyRules.Emit(puller, w, new Signal { Sound = 40, Show = 0.5f, What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", From = from, To = puller.Id } });
             return true;
         }

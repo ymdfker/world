@@ -25,7 +25,7 @@ namespace Xianxia.Act
         public void Sync(Xianxia.Body.Body b, double t)
         {
             double s = _synced.TryGetValue(b.Id, out var v) ? v : Now;
-            if (t > s) Stamina.Idle(b, t - s);
+            if (t > s) { Stamina.Idle(b, t - s); BodyRules.Flush(b, W); }
             _synced[b.Id] = Math.Max(s, t);
         }
         public void Synced(Xianxia.Body.Body b, double t) => _synced[b.Id] = t;
@@ -45,6 +45,7 @@ namespace Xianxia.Act
                 q.Batch = coarse ? Math.Max(1, Math.Min(q.Run(), q.Head.Sec > 0 ? (int)Math.Min(int.MaxValue, Math.Floor((until - q.Start) / q.Head.Sec)) : int.MaxValue)) : 1;   // 排进表时定下这一笔几件
                 pq.Enqueue(b, q.Start + q.Head.Sec * q.Batch);
             }
+            foreach (var b in B.All) b.Env = BodyRules.EnvOf(b, W);
             foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; Next(b); }
             while (pq.TryPeek(out var b, out double t) && t <= until)
             {
@@ -55,6 +56,7 @@ namespace Xianxia.Act
                 Now = t0;      // 做事时钟指着这件开工的时刻（熟练的折算等读它）
                 // 做 n 件相同的队首（细算 n = 1）；Do 自己出队，中止时可能往队首插「歇」
                 double used = Verbs.Do(this, b, b.Queue.Head, n, t0, coarse);
+                b.Env = BodyRules.EnvOf(b, W); BodyRules.Flush(b, W);   // 做完：环境可能变了（走、穿、靠火）
                 b.Queue.Done = t0 + used; b.Queue.Start = -1; Synced(b, b.Queue.Done);
                 Next(b);
             }

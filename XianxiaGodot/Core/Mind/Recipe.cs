@@ -15,7 +15,7 @@ namespace Xianxia.Cognition
         public int[] Via = Fact.Seen;            // 来源链（同事实）
         public float Strength; public long At;
         public int Tries, Hits;
-        public int From; public float Esteem, Got;   // 首个教我的人（0 = 自己）、当时看他多好、到手 kg（滑动平均）
+        public int From; public float Esteem, Got, GotPro;   // 首个教我的人（0 = 自己）、当时看他多好、到手 kg、其中蛋白 kg（滑动平均）
         public string Key => Act + "→" + Outcome;
         public Recipe Copy() { var r = (Recipe)MemberwiseClone(); r.Conds = new Dictionary<string, float>(Conds); return r; }
         // 条件相似度：在场条件的强弱占全部条件强弱之比
@@ -32,7 +32,7 @@ namespace Xianxia.Cognition
 
         // 看见（或自己做出）一次：动作 + 在场条件 → 结果
         //   who = 做的人（0 / 我 = 自己）；clear = 看清多少（0..1）；kg = 到手多少。把握按「看他多好 × 看清多少」
-        public Recipe Watch(string act, string outcome, IEnumerable<string> present, long tick, int who = 0, float clear = 1, float kg = 0)
+        public Recipe Watch(string act, string outcome, IEnumerable<string> present, long tick, int who = 0, float clear = 1, float kg = 0, float pro = 0)
         {
             var set = new HashSet<string>(present);
             float k = K(who, clear); bool other = who != 0 && who != Me;
@@ -40,12 +40,12 @@ namespace Xianxia.Cognition
             var r = RecipeOf(act, outcome);
             if (r == null)
             {
-                r = new Recipe { Act = act, Outcome = outcome, At = tick, Strength = P.Learn * RecipeK * k, Hits = 1, Tries = 1, From = other ? who : 0, Esteem = k, Got = kg };
+                r = new Recipe { Act = act, Outcome = outcome, At = tick, Strength = P.Learn * RecipeK * k, Hits = 1, Tries = 1, From = other ? who : 0, Esteem = k, Got = kg, GotPro = pro };
                 foreach (var c in set) r.Conds[c] = 1;
                 _recipes[r.Key] = r; return r;
             }
             r.Esteem = Math.Max(r.Esteem, k);
-            return Tried(r, set, true, tick, k, kg);
+            return Tried(r, set, true, tick, k, kg, pro);
         }
         // 看见有人照某做法用了力、身边却没出结果：同一条对证路，砸了（按看他多好 × 看清多少打折）
         public void SawFail(string act, IEnumerable<string> present, long tick, int who, float clear)
@@ -64,13 +64,13 @@ namespace Xianxia.Cognition
         float K(int who, float clear) => who == 0 || who == Me ? 1 : Math.Clamp((Esteem?.Invoke(who) ?? PriorEsteem) * clear, 0, 1);
 
         // 照着做了一次（由调用方做、调用方告诉成没成）
-        public Recipe Tried(Recipe r, ICollection<string> present, bool worked, long tick, float k = 1, float kg = 0)
+        public Recipe Tried(Recipe r, ICollection<string> present, bool worked, long tick, float k = 1, float kg = 0, float pro = 0)
         {
             r.Strength = CurR(r, tick); r.At = tick; r.Tries++;
             if (worked)
             {
                 r.Hits++; r.Strength += P.Learn * RecipeK * k;
-                if (kg > 0) r.Got = r.Got <= 0 ? kg : r.Got + GotK * (kg - r.Got);
+                if (kg > 0) { r.GotPro = r.Got <= 0 ? pro : r.GotPro + GotK * (pro - r.GotPro); r.Got = r.Got <= 0 ? kg : r.Got + GotK * (kg - r.Got); }
                 foreach (var c in r.Conds.Keys.ToList())
                 {
                     float v = present.Contains(c) ? r.Conds[c] + CondUp : r.Conds[c] * CondFade;

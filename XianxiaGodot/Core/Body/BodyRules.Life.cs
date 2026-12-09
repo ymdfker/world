@@ -17,6 +17,19 @@ namespace Xianxia.Body
         public static float GutRoom(Body b) => Math.Max(0, b.GutK * b.Mass - b.Gulped);
         public const float ConceiveP = 0.2f, BirthRisk = 0.01f, FertileFrom = 15, FertileEnd = 0.6f;
         public const int Gestation = 10;
+        // 蛋白：0.8 g/kg/天（WHO/FAO 2007）× 60 kg ≈ 1.44 kg/月；怀孕 +25 g/天（IOM）；有伤 +0.5 g/kg/天。喂奶按实际出奶在 Nurse 里扣
+        public const float ProtAdult = 1.44f, ProtPreg = 0.75f, ProtWound = 0.9f, ProtResMonths = 1;
+        public const float ProtEnergyMax = 0.35f;   // 人用蛋白折能 ≤ 当月能量需的 35 %（肝合成尿素上限，Bilsborough & Mann 2006）
+        public const float StuntK = 0.1f, MilkProt = 0.07f;   // 人奶约 7 % 能量来自蛋白
+        public static float ProtNeedOf(float age) => ProtAdult * (age < 2 ? 0.19f : age < 16 ? 0.7f : 1);   // 婴儿约 9 g/天（IOM AI，奶里约 7 % 能量即够）；9–13 岁 34 g/天
+        public static float ProtNeed(Body b)
+        {
+            if (b.Species >= 0 || b.Bigu) return 0;   // 动物本组不记蛋白
+            float n = ProtNeedOf(b.Age) * (1 - SelfSustain(b));
+            if (b.PregnantAt >= 0) n += ProtPreg;
+            if (b.Wound + b.Bruise > 0) n += ProtWound;
+            return n;
+        }
 
         static float Dist(Body a, Body b) { float dx = a.X - b.X, dy = a.Y - b.Y; return (float)Math.Sqrt(dx * dx + dy * dy); }
 
@@ -24,7 +37,7 @@ namespace Xianxia.Body
         // 自养份额 = ρ/ρ₁ + 丹田/DanBase；淬到 ρ₁（筑基身体的常态）或丹田凝满即完全不用吃。玩家可用 Bigu 直接关掉饥饿
         public static float SelfSustain(Body b) => Math.Min(1f, b.Rho / Rho1 + b.Dantian / DanBase);
         public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.NeedOverride >= 0 ? b.NeedOverride : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
-        public static float Weak(Body b) => b.Deficit > 0 ? 0.5f : 1;   // 亏空期间衰弱
+        public static float Weak(Body b) => b.Deficit > 0 || b.WaterLack > LackWeak * b.Mass ? 0.5f : 1;   // 亏空、失水期间衰弱
 
         // 自己吃（两岁以下自己吃不了）。kg：吃下多少（整样东西按比例）。返回吃下的 kg
         public static float Eat(Body b, Thing food, float kg, WorldField w) => b.Age < 2 ? 0 : Into(b, b, food, kg, w);
@@ -39,20 +52,23 @@ namespace Xianxia.Body
             float dryF = f.Dry / m; if (dryF > 0) kg = Math.Min(kg, GutRoom(to) / dryF);   // 胃满吞不下
             if (kg <= 0) return 0;
             to.Gulped += kg * dryF;
-            float r = kg / m, dig = f.Digestible * r; var q = new float[5];
+            float r = kg / m; var q = new float[5];
             for (int e = 0; e < 5; e++) { q[e] = f.Qi[e] * r; f.Qi[e] -= q[e]; }
-            for (int k = 0; k < Comps.N; k++) f.C[k] *= 1 - r;   // 吃下去的物质离开世界账（养分循环见 1b-3）
+            float ne = (f.Starch + f.FatE) * r, pro = f.Protein * r, water = f.C[0] * r;
+            for (int k = 0; k < Comps.N; k++) { to.Ate[k] += f.C[k] * r; f.C[k] *= 1 - r; }   // 干物离开世界账（养分循环见 1b-3）；水进身体
             if (f.Mass <= 1e-5f) { for (int e = 0; e < 5; e++) { w.AddQi(e, from.Cell, f.Qi[e]); f.Qi[e] = 0; } w.Matter?.Remove(f); }
             Ingest(to, w, q);
-            to.Eaten += dig;
+            to.Eaten += ne; to.EatenPro += pro;
+            Hydrate(to, water, w);
             return kg;
         }
 
         // 每月代谢：吃够先还亏空再补储备；不够先动储备，耗尽累计亏空；亏空满一个月需要量就饿死
         public static void Metabolize(Body b, WorldField w)
         {
-            float need = Need(b) + b.Worked, net = b.Eaten - need;   // 动作层额外做功并入当月需要
-            b.Eaten = 0; b.Gulped = 0; b.Worked = 0;
+            float need = Need(b) + b.Worked;                         // 动作层额外做功并入当月需要
+            float net = b.Eaten + ProteinMonth(b, need) - need;      // 蛋白先满足需要，余下折能（人封顶）
+            b.Eaten = 0; b.EatenPro = 0; b.Gulped = 0; b.Worked = 0;
             if (need <= 0) { b.Deficit = 0; return; }
             if (net >= 0) { float pay = Math.Min(b.Deficit, net); b.Deficit -= pay; net -= pay; b.Reserve = Math.Min(ReserveMonths * need, b.Reserve + net); }
             else
@@ -61,6 +77,34 @@ namespace Xianxia.Body
                 b.Reserve -= use; b.Deficit += lack - use;
                 if (b.Deficit >= need) Die(b, w, "starve");
             }
+        }
+
+        // 蛋白账：最低需要是对吃进量的约束；吃进的蛋白（周转后）终归氧化供能，人封顶，超出排掉。
+        //   质量账：EatenPro = Δ折能 + Δ排掉 + Δ储备 + Δ补回（还亏重建的组织）
+        static float ProteinMonth(Body b, float need)
+        {
+            float pn = ProtNeed(b), avail = b.EatenPro, ox;
+            if (pn <= 0) ox = avail;                               // 动物、辟谷：全折能
+            else if (avail >= pn)
+            {
+                float rest = avail - pn;
+                float pay = Math.Min(b.ProtDef, rest); b.ProtDef -= pay; rest -= pay; b.ProtRebuilt += pay;
+                float store = Math.Clamp(ProtResMonths * pn - b.ProtRes, 0, rest); b.ProtRes += store;
+                ox = avail - pay - store;
+            }
+            else
+            {
+                float lack = pn - avail, take = Math.Min(b.ProtRes, lack);
+                b.ProtRes -= take; b.ProtDef += lack - take; ox = avail + take;   // 动用身体蛋白：也氧化
+            }
+            float burn = b.Species < 0 ? Math.Min(ox, ProtEnergyMax * need) : ox;
+            b.ProtBurned += burn; b.ProtWaste += ox - burn;
+            if (b.ProtDef > 0 && pn > 0)
+            {
+                if (b.Age < 16) b.Stunt = Math.Min(1, b.Stunt + StuntK * b.ProtDef / pn);
+                if (b.PregnantAt >= 0) b.FetusLack += b.ProtDef / pn;
+            }
+            return burn;
         }
 
         // ---------- 生育、哺乳 ----------
@@ -73,7 +117,8 @@ namespace Xianxia.Body
             if (w == null || b == null || w == b || !Lactating(w, tick) || !b.Alive || Dist(w, b) > Reach) return 0;
             kg = Math.Min(kg, MilkMax * (w.Deficit > 0 ? 0.5f : 1));
             if (kg <= 0) return 0;
-            b.Eaten += kg; w.Eaten -= kg;
+            float p = MilkProt * kg;   // 奶里的蛋白（同样从母亲账上出）
+            b.Eaten += kg - p; w.Eaten -= kg - p; b.EatenPro += p; w.EatenPro -= p;
             w.LactUntil = tick + 1;
             return kg;
         }
@@ -99,6 +144,7 @@ namespace Xianxia.Body
             var c = Born(all, w.X, w.Y, 0, f.Tick, rng, w.FetusElem, w.FetusCap0);
             c.MotherId = w.Id; c.FatherId = w.PregFather;
             if (w.FetusDrive != null) c.Drive = w.FetusDrive;
+            c.Stunt = Math.Min(1, 0.1f * w.FetusLack); w.FetusLack = 0;
             // 2b：生产是看得见、听得见的物理变化——婴孩从母亲身上出来（「孩子的 MotherId 是她」这一状态出现）
             if (f.Signals != null) Emit(w, f, new Xianxia.Sense.Signal { Sound = 60, Show = Sense.Organs.Size(c), What = new Xianxia.Sense.Change { Of = Xianxia.Sense.Subject.Body, Id = c.Id, Prop = "MotherId", To = w.Id } });
             w.LactUntil = f.Tick + 1;
@@ -111,7 +157,7 @@ namespace Xianxia.Body
         {
             if (!b.Alive) return null;
             Absorb(b, f, 1, focus, rng);
-            Heal(b);
+            Heal(b); HealBody(b);
             b.Age += 1f / 12;
             if (b.Age >= b.Life) { Die(b, f, "old"); return null; }
             Metabolize(b, f);

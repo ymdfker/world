@@ -20,8 +20,8 @@ namespace Xianxia.Act
         public const float GripK = 1.2f;              // 握力 / 肌力：握住只需抗住，比拉动多撑两成
 
         public static float Pcap(B b) => PcapPerKg * b.Mass;
-        public static float Hurt(B b) { float s = 0; foreach (var h in b.XueHurt) s += h; return 1 / (1 + s / BodyRules.HurtK); }
-        public static float Fmax(B b) => F0 * MathF.Pow(b.Mass / 60, 2f / 3) * BodyRules.Weak(b) * (1 - b.Fatigue) * Hurt(b);
+        public static float Hurt(B b) { float s = 0; foreach (var h in b.XueHurt) s += h; return 1 / (1 + s / BodyRules.HurtK + BodyRules.BodyHurt(b)); }
+        public static float Fmax(B b) => F0 * MathF.Pow(b.Mass / 60, 2f / 3) * BodyRules.Weak(b) * (1 - b.Fatigue) * Hurt(b) * (1 - 0.3f * b.Stunt);
         public static float Grip(B b, float skill) => GripK * Fmax(b) * (0.7f + 0.3f * skill);
         // 准头：力用到点上的比例
         public static float Aim(B b, float skill) => (0.5f + 0.5f * skill) * (1 - 0.6f * b.Sleepy);
@@ -41,6 +41,7 @@ namespace Xianxia.Act
             double fInf = FInf(b, P);
             b.Fatigue = (float)Math.Clamp(fInf + (b.Fatigue - fInf) * Math.Exp(-dt / Tr), 0, 1);
             Awake(b, dt);
+            BodyRules.Physio(b, P, dt);   // 体温、失水、出血随时间走
         }
         public static void Idle(B b, double dt) => Work(b, 0, dt);
         static double FInf(B b, float P) => P / (Pcap(b) * Tf) * Tr;
