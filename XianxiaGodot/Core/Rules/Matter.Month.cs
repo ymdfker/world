@@ -1,4 +1,4 @@
-// 物质四律之「变化」的慢变部分（每月一遍）：东西的温度随所在处气温；淋雨、泡水吸水，通风处晾干；有机成分随温度、湿度腐坏成腐殖。
+// 物质四律之「变化」的慢变部分（每月一遍；地上的和身上的同一套，身上的以持有者所在处为环境）：东西的温度随所在处气温；淋雨、泡水吸水，通风处晾干；有机成分随温度、湿度腐坏成腐殖。
 //   水账：吸的水从所在大格地表水里取，晾干的水归海（与 Water 的蒸发同一去处），总水量守恒。
 //   灵气账：腐殖带着按质量分到的灵气还给所在大格的地下灵气；离开东西的水不带灵气（灵气按干料分）。
 using System;
@@ -10,6 +10,7 @@ namespace Xianxia.Rules
     public sealed partial class Matter
     {
         public const float Rainy = 30;          // mm/月：超过这个算淋湿
+        public const float WadeDepth = 1.0f;    // m：身上的东西要水深过这个才泡得到
         public const float EvapBase = 0.15f;    // 15 °C、风速 1 时每月蒸发掉的含水比例
 
         public void StepMonth(int month)
@@ -17,14 +18,17 @@ namespace Xianxia.Rules
             var list = All.ToArray();
             foreach (var t in list)
             {
-                if (t.At != Where.Ground) continue;   // 身上、容器里的东西由持有者那一侧处理（1b-4），这里只管地上的
-                int big = Shape.BigOf(t.Fx, t.Fy);
+                if (t.At == Where.Inside) continue;   // 容器里的东西由容器那一侧处理（1b-4）
+                // 身上的东西：所在处 = 持有者所在格（Cell），同一套定律；囊中的挡雨，手里的照淋；只有没过身子的深水才泡得到
+                bool carried = t.At == Where.Body;
+                var (fx, fy) = Cell(t);
+                int big = Shape.BigOf(fx, fy);
                 float ta = AirTemp(t, month);
                 if (!t.Burning && t.Temp < Comps.HotT) t.Temp = ta;
                 float an = _f.Anomaly != null ? _f.Anomaly[big] : 0;
-                bool roofed = InRoom(t) || t.Sealed;
+                bool roofed = InRoom(t) || t.Sealed || (carried && t.Stowed);
                 bool rained = !roofed && Cl.Rain(big, month, an) > Rainy;
-                bool soaked = !t.Sealed && WaterDepth(t) > 0.05f;
+                bool soaked = !t.Sealed && WaterDepth(t) > (carried ? WadeDepth : 0.05f);
                 // 吸水
                 if (rained) Fade(t, RainFade, writtenOnly: true);
                 if (rained || soaked)
@@ -46,23 +50,23 @@ namespace Xianxia.Rules
                     t.C[0] -= ev; W.Sea += ev / 1000;
                 }
                 // 腐坏
-                float dryBefore = t.Dry;
+                float dryBefore = t.Dry, rotted = 0;
                 float rf = RotF(t, ta);
                 for (int c = 1; c <= 3; c++)
                 {
                     float d = t.C[c] * Math.Min(1, Comps.Rot[c] * rf);
                     if (d <= 0) continue;
-                    t.C[c] -= d; t.C[(int)Comp.Humus] += d;
+                    t.C[c] -= d; t.C[(int)Comp.Humus] += d; rotted += d;
                 }
-                // 地上的腐殖还给土，带走按干料比例分到的灵气
+                if (dryBefore > 0) Fade(t, 2 * rotted / dryBefore);   // 烂掉的干料比例让痕迹变浅
+                // 地上的腐殖还给土，带走按干料比例分到的灵气；身上的腐殖留在东西里（烂成一团），放回地上后再还土
                 float h = t.C[(int)Comp.Humus], dry = t.Dry;
-                if (h > 0 && dry > 0)
+                if (!carried && h > 0 && dry > 0)
                 {
                     float share = h / dry;
                     for (int e = 0; e < 5; e++) { float q = t.Qi[e] * share; t.Qi[e] -= q; _f.Under[e][big] += q; }
                     Humus[big] += h; t.C[(int)Comp.Humus] = 0;
                 }
-                if (dryBefore > 0) Fade(t, 2 * Math.Max(0, dryBefore - t.Dry) / dryBefore);
                 if (t.Mass < 1e-4f) { for (int e = 0; e < 5; e++) _f.Under[e][big] += t.Qi[e]; W.Sea += t.C[0] / 1000; Remove(t); }
             }
             if (AnyHot()) RunHot(month);

@@ -126,7 +126,11 @@ public static class BiotaTests
         });
         T.Case("生物·捕食：草和兔——兔涨到草撑不住后回落；加狼后三者起伏、不全灭", () =>
         {
-            var w = W; var L = Fresh(); var rng = BTH.Rng(4);
+            // 给足空间：新地形陆地约四成且分成多块，200×120 只有约 1 万陆格（旧地形 2.1 万连片），狼群太小、各块兔子被吃空就灭；
+            //   400×240（约 4 万陆格）同种子同规则下狼群能在块间此消彼长
+            int w0 = WorldField.GW, h0 = WorldField.GH; WorldField.Configure(400, 240);
+            try {
+            var w = new WorldField { Seed = 6 }; w.Init(); var L = w.Biota = new Biota(w); var rng = BTH.Rng(4);
             for (int i = 0; i < N; i++) if (L.Land(i)) { L.Add(Species.Grass, i, 30); L.Add(Species.Rabbit, i, 0.2f); }
             var r = new List<double>();
             Months(w, 12 * 15, () => r.Add(L.Sum(Species.Rabbit)));
@@ -144,6 +148,7 @@ public static class BiotaTests
             Months(w, 12 * 20, () => { Wolves(L, pack, rng); n.Add(pack.Count(b => b.Alive)); });
             T.True(n.Last() > 0 && L.Sum(Species.Rabbit) > 0 && L.Sum(Species.Grass) > 0, $"三者都在（狼 {n.Last()}）");
             T.True(n.Max() >= n.Min() + 3, $"狼数起伏 {n.Min()}–{n.Max()}");
+            } finally { WorldField.Configure(w0, h0); }
         });
         T.Case("生物·选择：同一种草放在冷暖两地，冷处平均耐寒值逐年升高", () =>
         {

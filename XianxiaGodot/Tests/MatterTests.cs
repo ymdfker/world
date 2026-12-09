@@ -78,6 +78,45 @@ public static class MatterTests
             T.True(dried.C[(int)Comp.Fat] / (5 * 0.95f) > open.C[(int)Comp.Fat] / (5 * 0.4f), "晒干的烂得慢");
         });
 
+        T.Case("变化（慢）·身上：囊里的肉和同处地上的肉烂得一样快；下雨时囊里的比手里、地上的干；水、灵气、干料守恒", () =>
+        {
+            var f = F; var m = new Matter(f); var bs = new Xianxia.Body.Bodies(); var bind0 = f.BodyAt; Xianxia.Body.BodyRules.Bind(bs, f);
+            try
+            {
+                Thing Meat(int fx, int fy, float wet) { var t = m.Make(fx, fy, (Comp.Fat, 5 * (1 - wet)), (Comp.Water, 5 * wet)); t.Qi[2] = 1; return t; }
+                var (fx, fy, big) = Flat();
+                // 同一处：最暖且不下雨的月 / 雨最多的月
+                int dryMo = Enumerable.Range(1, 12).Where(mo => f.Climate.Rain(big, mo) <= Matter.Rainy).OrderByDescending(mo => f.Climate.Temp(big, mo)).First();
+                int wetMo = Enumerable.Range(1, 12).OrderByDescending(mo => f.Climate.Rain(big, mo)).First();
+                T.True(f.Climate.Rain(big, wetMo) > Matter.Rainy, $"有下雨的月（{wetMo} 月 {f.Climate.Rain(big, wetMo):F0} mm）");
+                var p = BTH.Person(bs, (fx + 0.5f) / 10, (fy + 0.5f) / 10, 25, BTH.None(), 0);
+                var (pfx, pfy) = (fx, fy);
+                Thing Carry(Thing t, bool stow) { m.Hand(t, Where.Body, p.Id, pfx, pfy); t.Stowed = stow; return t; }
+                var ground = Meat(fx, fy, 0.6f); var bag = Carry(Meat(fx, fy, 0.6f), true);
+                T.Eq((fx, fy), m.Cell(bag), "囊里的东西在持有者所在格");
+                double qi0 = QiAll(f, m);
+                double dry0 = m.All.Sum(t => (double)t.Dry) + m.Humus.Sum(h => (double)h);
+                var fat = new List<(float g, float b)>();
+                for (int k = 0; k < 4; k++) { m.StepMonth(dryMo); fat.Add((ground.C[(int)Comp.Fat], bag.C[(int)Comp.Fat])); }
+                T.True(bag.C[(int)Comp.Fat] < 0.5f * 5 * 0.4f, $"囊里的肉也烂：脂肉 {5 * 0.4f:F2} → {bag.C[(int)Comp.Fat]:F2}");
+                foreach (var (g, b) in fat) T.Near(g, b, 1e-4, $"同温同湿，囊里 {b:F3} 与地上 {g:F3} 烂得一样");
+                T.True(bag.C[(int)Comp.Humus] > 0 && ground.C[(int)Comp.Humus] == 0, "身上烂出的腐殖留在东西里；地上的还土");
+                // 下雨：晒干的肉分放三处
+                var dg = Meat(fx, fy, 0.05f); var dh = Carry(Meat(fx, fy, 0.05f), false); var db = Carry(Meat(fx, fy, 0.05f), true);
+                qi0 += 3; dry0 += 3 * 5 * 0.95f;
+                f.Water.Surf[big] = Math.Max(f.Water.Surf[big], 1);
+                double surf0 = f.Water.TotalVolume() * 1000 + m.All.Sum(t => t.C[0]);
+                m.StepMonth(wetMo);
+                T.True(db.Moisture < dh.Moisture && db.Moisture < dg.Moisture, $"淋雨：囊里 {db.Moisture:F2} 比手里 {dh.Moisture:F2}、地上 {dg.Moisture:F2} 干");
+                T.Near(surf0, f.Water.TotalVolume() * 1000 + m.All.Sum(t => t.C[0]), surf0 * 1e-6, "水守恒（身上东西里的水也算）");
+                T.Near(qi0, QiAll(f, m), qi0 * 1e-6, "灵气守恒");
+                T.Near(dry0, m.All.Sum(t => (double)t.Dry) + m.Humus.Sum(h => (double)h), dry0 * 1e-5, "干料守恒（东西里 + 还给土的腐殖）");
+                // 放回地上：留在里面的腐殖下个月还土
+                float hb = bag.C[(int)Comp.Humus], h0 = m.Humus[big]; m.Hand(bag, Where.Ground, 0, fx, fy); m.StepMonth(dryMo);
+                T.True(bag.C[(int)Comp.Humus] == 0 && m.Humus[big] >= h0 + hb, "放回地上，腐殖还土");
+            }
+            finally { f.BodyAt = bind0; }
+        });
         T.Case("变化（快）：干木点得着、湿木不着；蔓延到相邻、隔一格空地不燃；顺风快；下雨灭；烧完剩灰；热量、灵气、质量守恒", () =>
         {
             var f = F; var m = new Matter(f); var (fx, fy, _) = Flat();
