@@ -136,10 +136,10 @@ public static class MindTests
             var s1 = Stick(f, 2); var s2 = Stick(f, 2);
             var dry = new[] { "旁:干" };
             Take(o, dry);
-            BodyRules.Emit(f, w, new Signal { Show = 0.5f, Sound = 20, What = new Change { Of = Subject.Body, Id = f.Id, Prop = "Hands", To = "rub" } });
+            BodyRules.Emit(f, w, new Signal { Show = 0.5f, Sound = 20, What = new Change { Of = Subject.Body, Id = f.Id, Prop = "Push", To = Xianxia.Act.Push.Rub(32, 1).Sig } });
             var tinder = w.Matter.Make(781, 620, (Comp.Fiber, 1)); tinder.Burning = true;
             Take(o, dry);
-            var mo = Ms.Of(o); var r = mo.RecipeOf("Hands=rub", "Burning=True");
+            var mo = Ms.Of(o); var r = mo.RecipeOf("Push=" + Xianxia.Act.Push.Rub(32, 1).Sig, "Burning=True");
             T.True(r != null && r.Via.Length == 0 && r.Conds.ContainsKey("持:Fiber") && r.Conds.ContainsKey("旁:干"), $"记下做法：{(r == null ? "无" : string.Join(",", r.Conds.Keys))}");
             T.True(mo.Suggest(new[] { "持:Fiber", "旁:干" }, t0).Contains(r), "条件相似时想得起");
             T.True(!mo.Suggest(new[] { "持:Mineral" }, t0).Contains(r), "条件不像时想不起");
@@ -149,14 +149,14 @@ public static class MindTests
             BodyRules.Speak(o, w, mo.TellRecipe(r.Key, t0), 60); Take(x); w.Signals.Clear();
             var y = At(786.5f, 620.5f); o.Alive = false;
             BodyRules.Speak(x, w, Ms.Of(x).TellRecipe(r.Key, t0), 60); Take(y);
-            var ry = Ms.Of(y).RecipeOf("Hands=rub", "Burning=True");
+            var ry = Ms.Of(y).RecipeOf("Push=" + Xianxia.Act.Push.Rub(32, 1).Sig, "Burning=True");
             T.True(ry != null && ry.Via.Length == 2 && ry.Via[0] == x.Id && ry.Via[1] == o.Id && ry.Conds.ContainsKey("持:Fiber"), "第三人仍记得（两手）");
             // 照做三次都成、都不在干处：「旁:干」被排除
             for (int i = 0; i < 3; i++) mo.Tried(r, new[] { "持:Fiber", "旁:湿" }, true, t0);
             T.True(!r.Conds.ContainsKey("旁:干") && r.Conds.ContainsKey("持:Fiber"), "对不上的条件淡出，留下持物");
             // 祖先初始记忆
             var z = Ms.Of(At(788.5f, 620.5f)); Ancestors.Give(z, t0);
-            T.True(z.RecipeOf("Hands=rub", "Burning=True") != null && z.Recipes.Count() == Ancestors.Lore.Length, "开局给的祖先做法");
+            T.True(z.RecipeOf("Push=" + Xianxia.Act.Push.Rub(32, 1).Sig, "Burning=True") != null && z.Recipes.Count() == Ancestors.Lore.Length, "开局给的祖先做法");
             Gone(x, y); w.Signals.Clear();
         });
 

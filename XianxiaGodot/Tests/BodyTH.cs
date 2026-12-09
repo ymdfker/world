@@ -39,4 +39,24 @@ public static class BTH
         W.Matter?.Add(t);
         return t;
     }
+    // 记下 (fx, fy) 周围大格的地形（细格、痕迹、地势），返回还原它的动作：挖、堆的测试不给共用世界留坑
+    public static Action Keep(WorldField w, int fx, int fy)
+    {
+        var S = w.Shape; int bx = fx / Patch.N, by = fy / Patch.N; bool dirty = S.RerouteDirty;
+        var saved = new System.Collections.Generic.List<Action>();
+        for (int y = by - 1; y <= by + 1; y++) for (int x = bx - 1; x <= bx + 1; x++)
+        {
+            if (!WorldField.InMap(x, y)) continue;
+            int big = WorldField.Idx(x, y); float h = w.Terrain.Height[big];
+            var tr = S.Traces.TryGetValue(big, out var l) ? l.ToList() : null;
+            if (S.Patches.TryGetValue(big, out var p))
+            {
+                var dug = (float[])p.Dug.Clone(); var dep = (float[])p.Depth.Clone(); var pile = p.Pile.Select(z => z.ToList()).ToArray();
+                saved.Add(() => { dug.CopyTo(p.Dug, 0); dep.CopyTo(p.Depth, 0); for (int k = 0; k < Patch.NN; k++) { p.Pile[k].Clear(); p.Pile[k].AddRange(pile[k]); } });
+            }
+            else saved.Add(() => { S.Patches.Remove(big); S.Owned[big] = false; });
+            saved.Add(() => { w.Terrain.Height[big] = h; if (tr == null) S.Traces.Remove(big); else S.Traces[big] = tr; });
+        }
+        return () => { foreach (var a in saved) a(); S.RerouteDirty = dirty; };
+    }
 }

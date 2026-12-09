@@ -9,7 +9,7 @@ namespace Xianxia.Cognition
 {
     public sealed class Recipe
     {
-        public string Act;                       // 动作：身体的哪个属性变成什么（"Hands=rub"）
+        public string Act;                       // 动作：身体发出的用力（物理量粗写，"Push=Rub F32 v1"，见 Act.Push.Sig）
         public string Outcome;                   // 结果：东西的哪个属性变成什么（"Burning=True"）
         public Dictionary<string, float> Conds = new Dictionary<string, float>();   // "持:Fiber"（手里东西的主要成分）、"旁:干"（周围状态）→ 各自强弱
         public int[] Via = Fact.Seen;            // 来源链（同事实）
@@ -97,9 +97,9 @@ namespace Xianxia.Cognition
         public const int Elder = -1;   // 来源：不在世的先人（信度按先验）
         public static readonly (string act, string outcome, string[] conds, float strength)[] Lore =
         {
-            ("Hands=rub",  "Burning=True",   new[] { "持:Fiber", "旁:干" }, 30),          // 生火：干木相搓
-            ("Hands=dig",  "Biota=谷",       new[] { "持:Sugar", "旁:土湿", "旁:春" }, 30), // 种谷：春天湿土里埋谷粒
-            ("Hands=wrap", "Warm=True",      new[] { "持:Fat", "持:Fiber", "旁:冷" }, 30),  // 做皮衣：带脂的兽皮裹身
+            ("Push=Rub F32 v1",    "Burning=True", new[] { "持:Fiber", "旁:干" }, 30),           // 生火：干木相搓（约 40 N、1 m/s）
+            ("Push=Press F128 v0", "Biota=谷",     new[] { "持:Sugar", "旁:土湿", "旁:春" }, 30),  // 种谷：春天把谷粒压进湿土
+            ("Push=Press F16 v0",  "Warm=True",    new[] { "持:Fat", "持:Fiber", "旁:冷" }, 30),   // 做皮衣：带脂兽皮裹紧身上
         };
         public static void Give(Mind m, long tick)
         {

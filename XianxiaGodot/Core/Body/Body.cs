@@ -1,5 +1,5 @@
 // 身体（纯数据 + 由数据算出的只读量）：窍穴、五份灵气、肉身浓度、丹田金丹、境界、寿元、饥饱、生育、心魔誓。
-// 不含任何「人什么时候做什么」：那是决策层的事。规则函数见 BodyRules.*.cs。坐标单位 = 灵气场大格，时间单位 = 月。
+// 不含任何「人什么时候做什么」：那是决策层的事。规则函数见 BodyRules.*.cs。坐标单位 = 灵气场大格，时间单位 = 月（动作层的体力、队列按秒，见 Core/Act）。
 using System;
 using System.Collections.Generic;
 using Xianxia.Rules;
@@ -49,11 +49,17 @@ namespace Xianxia.Body
         public long LactUntil = -1;
 
         // ---------- 感知、誓 ----------
-        public bool Asleep;                           // 2a：睡着时感官几乎关闭（待「时辰体力」接入）
+        public bool Asleep;                           // 睡着时感官几乎关闭；由动作层 Verb.Sleep 置、睡完清
         public float EyeK = 1, EarK = 1, NoseK = 1;   // 2a：眼、耳、鼻灵敏度倍数（人 = 1；动物按物种）
         public List<(int who, long tick)> Felt = new List<(int, long)>();   // 察觉到被谁神识探查
         public int Xinmo;
         public List<Oath> Oaths = new List<Oath>();
+
+        // ---------- 动作与体力（3a） ----------
+        public Xianxia.Act.Queue Queue = new Xianxia.Act.Queue();   // 行动队列（做什么由调用方排）
+        public float Fatigue, Sleepy;                 // 疲劳、困倦（0..1）
+        public float Worked;                          // 本月动作额外做功折成的可消化物 kg（Metabolize 并入当月需要）
+        public Dictionary<int, (float n, double at)> Skill = new Dictionary<int, (float, double)>();   // 熟练：键见 Act.Skill.Key
 
         // ---------- 由窍穴算出的只读量 ----------
         public int[] Counts => Meridians.OpenCounts(XueElem, XueOpen);

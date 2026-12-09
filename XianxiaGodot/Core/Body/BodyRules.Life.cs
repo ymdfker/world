@@ -51,8 +51,8 @@ namespace Xianxia.Body
         // 每月代谢：吃够先还亏空再补储备；不够先动储备，耗尽累计亏空；亏空满一个月需要量就饿死
         public static void Metabolize(Body b, WorldField w)
         {
-            float need = Need(b), net = b.Eaten - need;
-            b.Eaten = 0; b.Gulped = 0;
+            float need = Need(b) + b.Worked, net = b.Eaten - need;   // 动作层额外做功并入当月需要
+            b.Eaten = 0; b.Gulped = 0; b.Worked = 0;
             if (need <= 0) { b.Deficit = 0; return; }
             if (net >= 0) { float pay = Math.Min(b.Deficit, net); b.Deficit -= pay; net -= pay; b.Reserve = Math.Min(ReserveMonths * need, b.Reserve + net); }
             else

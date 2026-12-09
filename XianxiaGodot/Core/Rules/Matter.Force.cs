@@ -38,6 +38,27 @@ namespace Xianxia.Rules
             Add(chip);
         }
 
+        // 按 kg 削：硬度规则同 Cut——工具更软则磨工具（磨掉一成），返回削下对象的 kg
+        public float CutKg(Thing tool, Thing target, float kg)
+        {
+            if (kg <= 0) return 0;
+            if (tool.Hardness <= target.Hardness) { if (All.Contains(tool)) Shave(tool, Math.Min(tool.Dry, 0.1f * kg)); return 0; }
+            kg = Math.Min(target.Dry, kg);
+            Shave(target, kg);
+            return kg;
+        }
+
+        public const float NotchFrac = 0.3f;         // 缺口削去这么多干料就断
+        // 断成两段：按质量对半分（成分、灵气都分，状态照抄），守恒；返回新的一段
+        public Thing Split(Thing t)
+        {
+            var h = t.CopyState(); h.Burning = t.Burning;
+            for (int k = 0; k < Comps.N; k++) { h.C[k] = t.C[k] / 2; t.C[k] -= h.C[k]; }
+            for (int e = 0; e < 5; e++) { h.Qi[e] = t.Qi[e] / 2; t.Qi[e] -= h.Qi[e]; }
+            t.Notch = 0; t.Dry0 = 0;
+            return Add(h);
+        }
+
         public static bool Breaks(Thing t, float force) => force > t.Strength * Math.Max(1e-3f, t.Dry);
         public static float Capacity(params float[] strengths) => CarryPerStrength * strengths.Sum();
         public static float SpeedFactor(float load, float cap)

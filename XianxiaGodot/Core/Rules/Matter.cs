@@ -40,6 +40,8 @@ namespace Xianxia.Rules
         public bool Burning, Sealed;               // Sealed：所在容器密封（没有空气）
         public Where At; public int Fx, Fy, Holder;   // Fx, Fy 只对地上的东西有意义；在身上的东西的位置由持有者推出（Matter.Pos），不存副本
         public bool Stowed;                        // 在身上时：false 拿在手里（看得见），true 收在囊中（看不见）
+        public float Edge;                         // 着力处接触面积 m²；0 = 按体积估（钝）。锋利 = 接触面小
+        public float Notch, Dry0;                  // 缺口累计削去 kg；开缺口时的干料（断的判据）。CopyState 不复制
 
         public float Mass { get { float s = 0; for (int k = 0; k < Comps.N; k++) s += C[k]; return s; } }
         public float Dry => Mass - C[(int)Comp.Water];
@@ -50,9 +52,10 @@ namespace Xianxia.Rules
         public float IgniteAt { get { float t = 1e9f; for (int k = 1; k <= 4; k++) if (C[k] > 0.05f * Dry) t = Math.Min(t, Comps.Ignite[k]); return t; } }
         public float Hardness => Weighted(Comps.Hard) * (0.3f + 0.7f * Block);
         public float Strength => Weighted(Comps.Strong) * (0.1f + 0.9f * Block);
+        public float Contact => Edge > 0 ? Edge : 0.1f * MathF.Pow(Math.Max(1e-6f, Volume), 2f / 3);
         public float Digestible => (C[2] + C[3]) * (0.5f + 0.5f * Cook);
         float Weighted(float[] p) { float d = Dry; if (d <= 0) return 0; float s = 0; for (int k = 1; k < Comps.N; k++) s += C[k] * p[k]; return s / d; }
-        public Thing CopyState() { var t = new Thing { Temp = Temp, Block = Block, Cook = Cook, Sealed = Sealed, At = At, Fx = Fx, Fy = Fy, Holder = Holder, Stowed = Stowed }; return t; }
+        public Thing CopyState() { var t = new Thing { Temp = Temp, Block = Block, Cook = Cook, Sealed = Sealed, At = At, Fx = Fx, Fy = Fy, Holder = Holder, Stowed = Stowed, Edge = Edge }; return t; }
     }
 
     public sealed partial class Matter

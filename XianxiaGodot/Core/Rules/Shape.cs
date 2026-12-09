@@ -123,6 +123,26 @@ namespace Xianxia.Rules
             else pile.Add((m, th));
         }
 
+        // 表层：最上面是什么料、含水（体积比 = 孔隙 × 地下水饱和度；岩为 0）。只读
+        public (Mat m, float moist) Top(int fx, int fy)
+        {
+            int big = BigOf(fx, fy), k = LocalOf(fx, fy); var p = Get(big);
+            Mat m = p != null && p.Pile[k].Count > 0 ? p.Pile[k][p.Pile[k].Count - 1].m : Strata.MatAt(_t, big, p?.Dug[k] ?? 0);
+            if (!Strata.LooseNatural(m) || _w?.Ground == null) return (m, 0);
+            float cap = _w.GroundCap(big);
+            return (m, cap > 0 ? Water.Porosity * Math.Clamp(_w.Ground[big] / cap, 0, 1) : 0);
+        }
+
+        // 一根细格柱的质量（kg）：从当下地面到天然地面下 bottom 米（堆上去的 + 没挖走的天然分层）。只读，验守恒用
+        public double SoilMass(int fx, int fy, float bottom)
+        {
+            int big = BigOf(fx, fy), k = LocalOf(fx, fy); var p = Get(big); double s = 0;
+            if (p != null) foreach (var (m, th) in p.Pile[k]) s += th * A * Matter.BulkDensity(m);
+            var got = new Dictionary<Mat, float>(); Strata.Take(_t, big, p?.Dug[k] ?? 0, bottom, A, got);
+            foreach (var kv in got) s += kv.Value * Matter.BulkDensity(kv.Key);
+            return s;
+        }
+
         // 挖：有构件的格要先拆。返回挖到的料（m³）
         public Dictionary<Mat, float> Dig(int fx, int fy, float depth)
         {

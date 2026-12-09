@@ -1,0 +1,62 @@
+// 动作之时间：世界一张事件表（按时刻排），每个身体做完一件进表一次。
+//   细算：逐个事件推进，快过程（磨的升温、火）在有人处按小步长算。粗算：一串相同动作合成一笔，代同一解析解。
+//   流速不进规则：玩家附近细算、快进或没人看粗算，由调用方选。
+using System;
+using System.Collections.Generic;
+using Xianxia.Body;
+using Xianxia.Rules;
+
+namespace Xianxia.Act
+{
+    public sealed partial class Clock
+    {
+        public const double Month = Xianxia.Sense.Air.SecPerMonth, Shichen = 7200;
+        public const double FineDt = 1;     // 快过程小步长（秒）
+        public readonly WorldField W; public readonly Bodies B;
+        public double Now;                  // 自本月月初的秒；推进中指着正在做的事的时刻
+        public double BodyHeat, WorkDone;   // 账：体热（J）、机械功（J）
+        readonly Dictionary<int, double> _synced = new Dictionary<int, double>();   // 各身体体力已推到的时刻
+        public Clock(WorldField w, Bodies b) { W = w; B = b; }
+
+        public void RunFine(double until) => Run(until, false);
+        public void RunCoarse(double until) => Run(until, true);
+
+        // 身体 b 的体力从上次推到的时刻空着歇到 t
+        public void Sync(Xianxia.Body.Body b, double t)
+        {
+            double s = _synced.TryGetValue(b.Id, out var v) ? v : Now;
+            if (t > s) Stamina.Idle(b, t - s);
+            _synced[b.Id] = Math.Max(s, t);
+        }
+        public void Synced(Xianxia.Body.Body b, double t) => _synced[b.Id] = t;
+
+        void Run(double until, bool coarse)
+        {
+            var pq = new PriorityQueue<Xianxia.Body.Body, double>();
+            // 粗算一笔不跨过 until：跨界的那几件留到下次，与细算停在同一处
+            void Next(Xianxia.Body.Body b)
+            {
+                if (!b.Alive || b.Queue.Count == 0) return;
+                var q = b.Queue;
+                if (q.Start < 0) { q.Start = Math.Max(Now, q.Done); Verbs.Begin(this, b, q.Head, q.Start); }   // 队首此刻开工
+                q.Batch = coarse ? Math.Max(1, Math.Min(q.Run(), q.Head.Sec > 0 ? (int)Math.Min(int.MaxValue, Math.Floor((until - q.Start) / q.Head.Sec)) : int.MaxValue)) : 1;   // 排进表时定下这一笔几件
+                pq.Enqueue(b, q.Start + q.Head.Sec * q.Batch);
+            }
+            foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; Next(b); }
+            while (pq.TryPeek(out var b, out double t) && t <= until)
+            {
+                pq.Dequeue();
+                double t0 = b.Queue.Start;
+                int n = b.Queue.Batch;
+                Sync(b, t0);   // 上一件做完到这件开始之间的空档：歇着
+                Now = t0;      // 做事时钟指着这件开工的时刻（熟练的折算等读它）
+                // 做 n 件相同的队首（细算 n = 1）；Do 自己出队，中止时可能往队首插「歇」
+                double used = Verbs.Do(this, b, b.Queue.Head, n, t0, coarse);
+                b.Queue.Done = t0 + used; b.Queue.Start = -1; Synced(b, b.Queue.Done);
+                Next(b);
+            }
+            Now = until;
+            foreach (var b in B.All) if (b.Alive && b.Queue.Count == 0) Sync(b, until);
+        }
+    }
+}

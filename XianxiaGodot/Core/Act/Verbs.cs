@@ -1,0 +1,145 @@
+// 动词 → 动作：每个动词落到 Work.* 的物理与 Stamina 的体力；做完从队首出队。
+//   用力的累只在这里记（一处、同式）：每件开工时按当下体力算功率，逐件推进——细算粗算走同一串指数，结果一致。
+//   走、说：BodyRules.Walk/Speak 是瞬时的物理原语（脚印、脚步声、话音）；队列里的 Verb.Walk/Speak 是唯一带耗时与体力的入口。
+//   粗算一笔 n 件：逐件算物理（只是几次乘法），信号只在第一件发、声级加 10·log10(n)（同处 n 次能量叠加）——用力不用力同一条。
+using System;
+using Xianxia.Body;
+using Xianxia.Rules;
+using Xianxia.Sense;
+using B = Xianxia.Body.Body;
+
+namespace Xianxia.Act
+{
+    public static class Verbs
+    {
+        public const float WalkV = 1.3f;          // 空身步速 m/s
+        public const float WalkJ = 0.5f;          // 走路机械功 J/(kg·m)
+        public const float Lift = 0.5f, G = 9.8f; // 拿放抬高 m
+        public const double HandSec = 2, SwearSec = 10;
+        // 吞咽：水大口喝约 20 g/s；干料要嚼，约 0.25 g/s（一碗半斤饭约十分钟）。一件吃多少 kg = 秒 ÷ 每 kg 的秒；胃量由 BodyRules.Into 封顶
+        public const double SwallowSecPerKg = 50, ChewSecPerKgDry = 4000;
+        static float Bite(Thing f, double sec) { if (f == null || f.Mass <= 0) return 0; float d = f.Dry / f.Mass; return (float)(sec / (SwallowSecPerKg * (1 - d) + ChewSecPerKgDry * d)); }
+
+        // 排一段走：耗时按距离、负重定（做时按当下再算）
+        public static Act Walk(B b, float x, float y) => new Act { Verb = Verb.Walk, X = x, Y = y, Sec = WalkSec(b, null, x, y) };
+        static float Load(B b, WorldField w) { float s = 0; if (w != null) foreach (var t in w.Matter.All) if (t.At == Where.Body && t.Holder == b.Id) s += t.Mass; return s; }
+        static float Dist(B b, float x, float y) { float dx = (x - b.X) * WorldField.CellMeters, dy = (y - b.Y) * WorldField.CellMeters; return MathF.Sqrt(dx * dx + dy * dy); }
+        static double WalkSec(B b, WorldField w, float x, float y)
+        {
+            float v = WalkV * Matter.SpeedFactor(Load(b, w), Matter.CarryPerStrength * Stamina.Fmax(b) / Stamina.F0);
+            float d = Dist(b, x, y); return d <= 0 ? 0 : v <= 0 ? double.PositiveInfinity : d / v;
+        }
+
+        // 轮到 a 开始做时（t0）：状态先变（如睡下）；走按当下负重、力气定耗时
+        public static void Begin(Clock c, B b, Act a, double t0)
+        {
+            if (a.Verb == Verb.Sleep) b.Asleep = true;
+            if (a.Verb == Verb.Walk) a.Sec = WalkSec(b, c.W, a.X, a.Y);
+        }
+
+        // 从 t0 起做 n 件相同的 a（已是队首），出队，返回实际用了多少秒
+        public static double Do(Clock c, B b, Act a, int n, double t0, bool coarse)
+        {
+            switch (a.Verb)
+            {
+                case Verb.Force: case Verb.Dig: case Verb.Write: return Force(c, b, a, n, t0);
+                case Verb.Sleep: Stamina.Idle(b, n * a.Sec); b.Asleep = false; break;
+                default:
+                    // 逐件：每件开工按当下重估耗时（走：此刻的距离、负重），与细算逐件 Begin 同式
+                    double used = 0;
+                    for (int i = 0; i < n; i++) { c.Now = t0 + used; if (i > 0) Begin(c, b, a, c.Now); Stamina.Work(b, Once(c, b, a, i == 0 ? n : 0), a.Sec); used += a.Sec; }
+                    b.Queue.Drop(n);
+                    return used;
+            }
+            b.Queue.Drop(n);
+            return n * a.Sec;
+        }
+
+        // 不用力的一件：做物理变化，返回这件的平均功率 W（累的驱动；0 = 歇着）。loud：发信号且叠 n 件的声（0 = 不发）
+        static float Once(Clock c, B b, Act a, int loud)
+        {
+            var w = c.W; float db = loud > 1 ? 10 * MathF.Log10(loud) : 0; double J = 0;
+            switch (a.Verb)
+            {
+                case Verb.Walk:
+                    J = WalkJ * b.Mass * Dist(b, a.X, a.Y);
+                    if (loud > 0) BodyRules.Walk(b, w, a.X, a.Y); else { b.X = a.X; b.Y = a.Y; }
+                    break;
+                case Verb.Take: case Verb.Put: case Verb.Give: case Verb.Place:
+                    if (a.Target == null) break;
+                    J = a.Target.Mass * G * Lift;
+                    int from = a.Target.Holder;
+                    if (a.Verb == Verb.Take) { a.Target.At = Where.Body; a.Target.Holder = b.Id; a.Target.Stowed = false; }
+                    else if (a.Verb == Verb.Give && a.Other != null) { a.Target.Holder = a.Other.Id; a.Target.Stowed = false; }
+                    else { var (fx, fy) = a.Verb == Verb.Place ? (a.Fx, a.Fy) : ((int)BodyRules.Mx(b), (int)BodyRules.My(b)); a.Target.At = Where.Ground; a.Target.Fx = fx; a.Target.Fy = fy; a.Target.Holder = 0; }
+                    if (loud > 0) BodyRules.Emit(b, w, new Signal { Sound = 30 + db, Show = 0.3f, What = new Change { Of = Subject.Thing, Id = a.Target.Id, Prop = "Holder", From = from, To = a.Target.Holder } });
+                    break;
+                case Verb.Pile:
+                    if (a.Target == null) break;
+                    J = a.Target.Mass * G * Lift; w.Matter.PileBack(a.Target, a.Fx, a.Fy);
+                    break;
+                case Verb.Eat: case Verb.Drink:
+                    if (b.Species >= 0) { if (w?.Biota != null) Xianxia.Life.Beast.Forage(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里吃（3c 拆细）
+                    else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
+                    break;
+                case Verb.Feed: BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;
+                case Verb.Speak: if (loud > 0) BodyRules.Speak(b, w, a.Said, a.Db + db); break;
+                case Verb.Swear: if (a.Said is Clause[] cl) BodyRules.Swear(c.B, b, w?.Tick ?? 0, cl); break;
+                // Wait、Read：只耗时；读到什么由 2a 感知定
+            }
+            if (J > 0) Stamina.Spend(b, J, c);
+            return a.Sec > 0 ? (float)(J / a.Sec) : 0;
+        }
+
+        // 用力的功率（W，累的驱动）：挥击按每下的功摊到这件的时长；磨按 F·v；挖按 F·挖速；压、拉、推不动按使劲不动
+        static float Power(B b, Act a)
+        {
+            float n = Math.Min(a.Push.N, Stamina.Fmax(b));
+            if (a.Verb == Verb.Dig) return n * Work.DigV;
+            if (a.Target == null && a.Other == null) return Stamina.IsoPower(b, a.Push.N);
+            return a.Push.Mode switch
+            {
+                Mode.Strike => (float)(n * Work.Swing / Math.Max(1e-3, a.Sec)),
+                Mode.Rub => n * a.Push.V,
+                _ => Stamina.IsoPower(b, a.Push.N),
+            };
+        }
+
+        // 这件的物理做 sec 秒（sec < a.Sec 表示累垮中断）：返回真用的秒（磨着火即停）
+        static double Apply(Clock c, B b, Act a, double sec, int loud)
+        {
+            var w = c.W;
+            if (a.Verb == Verb.Dig) { Work.Dig(b, a.Tool, a.Fx, a.Fy, a.Push.N, sec, w, c, loud); return sec; }
+            if (a.Target == null && a.Other == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); return sec; }
+            switch (a.Push.Mode)
+            {
+                case Mode.Strike: if (sec >= a.Sec) Work.Strike(b, a.Tool, a.Target, a.Push, w, c, loud); return sec;   // 一下没挥完不算
+                case Mode.Rub: return Work.Rub(b, a.Tool, a.Target, a.Push, sec, w, c, loud);
+                case Mode.Pull: if (a.Other != null && a.Target != null) Work.Pull(b, a.Other, a.Target, w, c, sec); return sec;
+                default: Work.Press(b, a.Tool, a.Target, a.Push, w, c, a.Said, loud); return sec;   // 带内容即写刻
+            }
+        }
+
+        // 用力：逐件做；累垮就停，队首插一段歇
+        static double Force(Clock c, B b, Act a, int n, double t0)
+        {
+            double used = 0;
+            for (int i = 0; i < n; i++)
+            {
+                c.Now = t0 + used;
+                float P = Power(b, a);
+                double can = Stamina.Until(b, P, Stamina.Stuck), sec = Math.Min(a.Sec, can);
+                double did = Apply(c, b, a, sec, i == 0 ? n : 0);
+                Stamina.Work(b, P, did); used += did;
+                if (did < a.Sec)
+                {
+                    b.Queue.Drop(i + 1);   // 中断的这件剩下的作废
+                    if (can <= did) { b.Fatigue = Math.Max(b.Fatigue, Stamina.Stuck); b.Queue.Front(new Act { Verb = Verb.Wait, Sec = Stamina.RestFor(b.Fatigue) }); }
+                    return used;
+                }
+            }
+            b.Queue.Drop(n);
+            return used;
+        }
+    }
+}
