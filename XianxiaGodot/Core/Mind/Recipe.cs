@@ -132,17 +132,18 @@ namespace Xianxia.Cognition
     public static class Ancestors
     {
         public const int Elder = -1;   // 来源：不在世的先人（信度按先验）
-        public static readonly (string act, string outcome, string[] conds, float strength)[] Lore =
+        //   lag：祖辈亲历的动手到出结果的秒（同 Recipe.Lag）。生火按本世界的磨热物理约半个时辰（见测试「动作·磨火」）；压一下的 1 s
+        public static readonly (string act, string outcome, string[] conds, float strength, float lag)[] Lore =
         {
-            ("Push=Rub F32 v1",    "Burning=True", new[] { "持:Fiber", "旁:干" }, 30),           // 生火：干木相搓（约 40 N、1 m/s）
-            ("Push=Press F128 v0", "Biota=谷",     new[] { "持:Sugar", "旁:土湿", "旁:春" }, 30),  // 种谷：春天把谷粒压进湿土
-            ("Push=Press F16 v0",  "Warm=True",    new[] { "持:Fat", "持:Fiber", "旁:冷" }, 30),   // 做皮衣：带脂兽皮裹紧身上
+            ("Push=Rub F32 v1",    "Burning=True", new[] { "持:Fiber", "旁:干" }, 30, 3600),     // 生火：干木相搓（约 40 N、1 m/s）
+            ("Push=Press F128 v0", "Biota=谷",     new[] { "持:Sugar", "旁:土湿", "旁:春" }, 30, 1),  // 种谷：春天把谷粒压进湿土
+            ("Push=Press F16 v0",  "Warm=True",    new[] { "持:Fat", "持:Fiber", "旁:冷" }, 30, 1),   // 做皮衣：带脂兽皮裹紧身上
         };
         public static void Give(Mind m, long tick)
         {
-            foreach (var (act, outcome, conds, s) in Lore)
+            foreach (var (act, outcome, conds, s, lag) in Lore)
             {
-                var r = new Recipe { Act = act, Outcome = outcome, Via = new[] { Elder }, Strength = s };
+                var r = new Recipe { Act = act, Outcome = outcome, Via = new[] { Elder }, Strength = s, Lag = lag };
                 foreach (var c in conds) r.Conds[c] = 2;
                 m.Inherit(r, tick);
             }

@@ -17,6 +17,9 @@ namespace Xianxia.Volition
         public Vital V0 => _v;
         public List<Lot> Stock => _stock;
         double _now;
+        // 换月：自本月月初计的时刻平移 −dt（同 Queue.Shift）。原先不平移：上月末记下的「对抗」「开始」在新月里成了未来，
+        //   整月算作对抗中（全员 600 s 一片）、到时回看永不到
+        public void Shift(double dt) { Started -= dt; Fight -= dt; _now -= dt; foreach (var e in _owe) e.At -= dt; }
 
         // 打分前的本体感：此刻的身体量与身上能吃的
         public void Prep(long tick) { if (_stock != null && _tick == tick && !_stale) return; if (tick != _tick) Inspect(tick); _tick = tick; _v = Vital.Of(B); _stock = MyStock(); _threats = null; _stale = false; _kinV = null; _near = null; _prep++; }

@@ -41,7 +41,7 @@ namespace Xianxia.Act
             {
                 if (!b.Alive || b.Queue.Count == 0) return;
                 var q = b.Queue;
-                if (q.Start < 0) { q.Start = Math.Max(Now, q.Done); Verbs.Begin(this, b, q.Head, q.Start); }   // 队首此刻开工
+                if (!q.Begun) { q.Start = Math.Max(Now, q.Done); Verbs.Begin(this, b, q.Head, q.Start); }   // 队首此刻开工
                 q.Batch = coarse ? Math.Max(1, Math.Min(q.Run(), q.Head.Sec > 0 ? (int)Math.Min(int.MaxValue, Math.Floor((until - q.Start) / q.Head.Sec)) : int.MaxValue)) : 1;   // 排进表时定下这一笔几件
                 pq.Enqueue(b, q.Start + q.Head.Sec * q.Batch);
             }
@@ -49,7 +49,7 @@ namespace Xianxia.Act
             foreach (var b in B.All) b.Env = BodyRules.EnvOf(b, W, ix);
             // 队首还没开工的（上回想事换了方案、手上那件半途作罢）：作罢那件到此刻之间身体照样过日子（失水、耗能），先歇到 Now。
             //   原先只在一件做完时才补这段空档 → 每片都换方案的人（对抗近旁每片都想）身体时间冻住，过后一次补几百小时
-            foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; else if (b.Alive && b.Queue.Start < 0) Sync(b, Now); Next(b); }
+            foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; else if (b.Alive && !b.Queue.Begun) Sync(b, Now); Next(b); }
             while (pq.TryPeek(out var b, out double t) && t <= until)
             {
                 pq.Dequeue();
@@ -62,7 +62,7 @@ namespace Xianxia.Act
                 double used = Verbs.Do(this, b, b.Queue.Head, n, t0, coarse);
                 if (vb != Verb.Walk && vb != Verb.Wait && vb != Verb.Sleep && vb != Verb.Eat && vb != Verb.Drink && vb != Verb.Speak) ix = new BodyRules.EnvIndex(W);   // 东西可能换了手、穿脱、着了：重建
                 b.Env = BodyRules.EnvOf(b, W, ix); BodyRules.Flush(b, W);   // 做完：环境可能变了（走、穿、靠火）
-                b.Queue.Done = t0 + used; b.Queue.Start = -1; Synced(b, b.Queue.Done);
+                b.Queue.Done = t0 + used; b.Queue.Start = Queue.NotYet; Synced(b, b.Queue.Done);
                 Next(b);
             }
             Now = until;
@@ -73,13 +73,13 @@ namespace Xianxia.Act
             {
                 if (!b.Alive || b.Queue.Count == 0) continue;
                 var q = b.Queue; var a = q.Head;
-                if (q.Start < 0 || q.Start >= until || a.Verb != Verb.Sleep) continue;
+                if (!q.Begun || q.Start >= until || a.Verb != Verb.Sleep) continue;
                 Sync(b, q.Start);
-                if (a.Verb == Verb.Sleep && !b.Asleep) { q.Drop(1); q.Done = q.Start; q.Start = -1; Synced(b, q.Done); Sync(b, until); continue; }   // 已被弄醒：这觉到此为止
+                if (a.Verb == Verb.Sleep && !b.Asleep) { q.Drop(1); q.Done = q.Start; q.Start = Queue.NotYet; Synced(b, q.Done); Sync(b, until); continue; }   // 已被弄醒：这觉到此为止
                 double dt = Math.Min(until - q.Start, a.Sec);
                 Stamina.Idle(b, dt); BodyRules.Flush(b, W);
                 a.Sec -= dt; q.Start += dt; Synced(b, q.Start);
-                if (a.Sec <= 1e-9) { if (a.Verb == Verb.Sleep) b.Asleep = false; q.Drop(1); q.Done = q.Start; q.Start = -1; }
+                if (a.Sec <= 1e-9) { if (a.Verb == Verb.Sleep) b.Asleep = false; q.Drop(1); q.Done = q.Start; q.Start = Queue.NotYet; }
             }
         }
     }

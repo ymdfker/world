@@ -98,3 +98,30 @@ public static class DiagTests
         });
     }
 }
+public static class HuntDiag
+{
+    public static void Register()
+    {
+        T.Case("诊断·猎 一人拿石片、鹿在旁：真做起来怎样", () =>
+        {
+            var w = BTH.W; var bs = new Xianxia.Body.Bodies(); var ms = new Xianxia.Cognition.Minds(); var ws = new Xianxia.Volition.Wills(ms, 3);
+            var a = WTH.Man(bs, 30.5f, 30.5f, 25, 1);
+            var flake = w.Matter.Make(305, 305, (Xianxia.Rules.Comp.Mineral, 0.2f)); flake.At = Xianxia.Rules.Where.Body; flake.Holder = a.Id; flake.Edge = 2e-5f;
+            var stone = w.Matter.Make(305, 305, (Xianxia.Rules.Comp.Mineral, 1f)); stone.At = Xianxia.Rules.Where.Body; stone.Holder = a.Id;
+            var deer = WTH.Beast(bs, Xianxia.Life.Species.Deer, 30.8f, 30.5f, 80);
+            if (Environment.GetEnvironmentVariable("XXCALM") != null) { var ma = ms.Of(a); for (int s = 0; s < 4; s++) ma.Chance(Xianxia.Cognition.Mind.KindKey(Xianxia.Life.Species.Deer), s, 10);
+                var md = ms.Of(deer); for (int s = 0; s < 4; s++) md.Chance(Xianxia.Cognition.Mind.KindKey(-1), s, 10); }   // 人见惯鹿不伤人、鹿没被人伤过
+            var c = new Xianxia.Act.Clock(w, bs);
+            System.Collections.Generic.List<Xianxia.Sense.Percept> Sense(Xianxia.Body.Body b) => Xianxia.Sense.Perception.Of(new Xianxia.Sense.Scene(w, bs.All), b);
+            Xianxia.Volition.Will.OnChose = (wl, p, now) => { if (wl.B == a || wl.B == deer) System.Console.WriteLine($"      {now:F0}s {(wl.B == a ? "人" : "鹿")} 选 {string.Join(";", p.Acts.Select(x => x.Verb + "" + x.Push.Mode + (x.Tool != null ? "[具]" : "")))} P{p.P:F2} kg{p.Get.Kg:F1} 分{p.Score:F3}"); };
+            for (int k = 0; k < 20; k++)
+            {
+                ws.Run(c, c.Now + (k == 0 ? 1 : 30), 1, true, Sense);
+                { var wa = ws.Of(a); var v = Xianxia.Volition.Vital.Of(a); var st = wa.MyStock(); var pl = Xianxia.Volition.Chain.Plans(wa, Xianxia.Volition.Goal.Eat, 3, 40, w.Tick);
+                  System.Console.WriteLine($"      候选 {pl.Count} 威{wa.ThreatRisk(new Xianxia.Volition.Plan()):F3} 记鹿{wa.PosOf(deer.Id)}@{wa.M.Get(Xianxia.Sense.Subject.Body, deer.Id, "X,Y")?.Tick} 种{wa.KindOf(deer.Id)}: " + string.Join(" | ", pl.Select(x => $"{string.Join(";", x.Acts.Take(3).Select(q => q.Verb + "" + q.Push.Mode))}x{x.Acts.Count} P{x.P:F3} kg{x.Get.Kg:F1} 险{Xianxia.Volition.Others.Danger(wa, x, v, w.Tick):F3}(证{wa.Witnesses(x.Other, w.Tick)} 仇{Xianxia.Volition.Others.Avenge(wa, x.Other, 1, v.F, w.Tick):F3} 走{(x.Other != 0 ? Xianxia.Volition.Others.Flee(wa, x.Other, 1, x.Dose) : 0):F2} 剂{x.Dose:F3}) 分{Xianxia.Volition.Predict.Score(wa, x, v, st, w.Tick):F3}"))); }
+                System.Console.WriteLine($"      t{c.Now:F0} 人@{a.X * 10:F0},{a.Y * 10:F0} 鹿@{deer.X * 10:F0},{deer.Y * 10:F0} 鹿活{deer.Alive} 挫{deer.Bruise:F1} 切{deer.Wound:F4} 失血{deer.Bled:F2} 率{deer.Bleed:F4} Doom{deer.Doom} 人队 {string.Join(";", a.Queue.Items.Take(3).Select(x => x.Verb + "" + x.Push.Mode))} 鹿队 {string.Join(";", deer.Queue.Items.Take(2).Select(x => x.Verb + "" + x.Push.Mode))}");
+            }
+            Xianxia.Volition.Will.OnChose = null;
+        });
+    }
+}

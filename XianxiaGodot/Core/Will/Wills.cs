@@ -14,6 +14,7 @@ namespace Xianxia.Volition
         public readonly Minds Ms; readonly int _seed;
         readonly Dictionary<int, Will> _w = new Dictionary<int, Will>();
         public Wills(Minds ms, int seed = 1) { Ms = ms; _seed = seed; }
+        public void Shift(double dt) { foreach (var w in _w.Values) w.Shift(dt); }
         public Will Of(B b) { if (!_w.TryGetValue(b.Id, out var w)) _w[b.Id] = w = new Will(b, Ms.Of(b), WillParams.For(b), _seed); return w; }
 
         // 一张东西表：编号 → 东西；持有者 → 身上的东西

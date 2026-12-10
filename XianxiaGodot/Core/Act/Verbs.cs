@@ -143,7 +143,7 @@ namespace Xianxia.Act
         {
             var w = c.W;
             if (a.Verb == Verb.Dig) { Work.Dig(b, a.Tool, a.Fx, a.Fy, a.Push.N, sec, w, c, loud); return sec; }
-            if (a.Push.Mode == Mode.Pull && a.Other == null && a.Target == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); Work.Pick(b, sec, w, c, loud); return sec; }   // 拉草木：摘
+            if (a.Push.Mode == Mode.Pull && a.Other == null && a.Target == null) { double u = Work.Pick(b, sec, w, c, loud); Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * u, c); return u; }   // 拉草木：摘（摘光了就停）
             if (a.Target == null && a.Other == null) { Stamina.Spend(b, Math.Min(a.Push.N, Stamina.Fmax(b)) * Stamina.VIso * sec, c); return sec; }
             switch (a.Push.Mode)
             {

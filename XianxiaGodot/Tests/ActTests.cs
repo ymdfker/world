@@ -47,7 +47,7 @@ public static class ActTests
             T.True(!a.Asleep && a.Sleepy < s0 - 0.99f, $"睡后恢复一份：{s0} → {a.Sleepy}");
             // 储备：同一个月，一人重活一人歇
             var h = Man(bs); var r = Man(bs);
-            Stamina.Spend(h, 30 * 8 * 3600 * 150.0);    // 30 天 × 8 小时 × 150 W 机械功
+            Stamina.Spend(h, 30 * 8 * 3600 * 60.0);     // 30 天 × 8 小时 × 60 W 机械功（重体力；原 150 W 一月多耗 32 kg，按瘦体折算已过致死亏空）
             h.Eaten = r.Eaten = BodyRules.Need(h);
             BodyRules.Metabolize(h, null); BodyRules.Metabolize(r, null);
             T.True(h.Reserve < r.Reserve - 5, $"重活储备掉得快：{h.Reserve} vs {r.Reserve}");

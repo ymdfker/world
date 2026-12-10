@@ -96,6 +96,9 @@ namespace Xianxia.Worlds
                 OnSlice?.Invoke(this, c.Now);
             }
             Deeds(tick);
+            // 换月：时刻记的是「自本月月初的秒」，新月的钟从 0 起 → 队列、意志、被拉的时刻一并平移 −一月
+            foreach (var b in Bs.All) { b.Queue.Shift(Clock.Month); b.Tug.at -= Clock.Month; b.TugFelt -= Clock.Month; }
+            Ws.Shift(Clock.Month);
             var t1 = System.Diagnostics.Stopwatch.StartNew();
             W.Step(); Prof[6] += t1.Elapsed.TotalSeconds; t1.Restart();
             BodiesMonth(tick); Prof[7] += t1.Elapsed.TotalSeconds;
@@ -172,7 +175,10 @@ namespace Xianxia.Worlds
 
         void EatHeld(B b, float frac)
         {
-            float need = BodyRules.Need(b) * frac + b.Worked;   // 干了活的也要吃回来（Metabolize 把 Worked 并进当月需要）
+            // 干了活的也要吃回来（Metabolize 把 Worked 并进当月需要）；饿瘦了的、储备没满的也照样吃回来（饿后复食，明尼苏达实验复食期每天吃到 4000–5000 kcal，Keys 1950），
+            //   按时辰分摊、胃装得下为止（Into 按 GutRoom 截）。原式只吃到当月需要 → 亏空、储备永远补不回，一个冬天抖掉的就是一路亏到死
+            float room = Math.Max(0, BodyRules.ReserveMonths * BodyRules.Need(b) - b.Reserve);
+            float need = (BodyRules.Need(b) + b.Deficit + room) * frac + b.Worked;
             var mine = new List<Thing>(); foreach (var t in W.Matter.All) if (t.At == Where.Body && t.Holder == b.Id && !t.Worn && t.Digestible > 0) mine.Add(t);   // 穿着的不当饭吃
             foreach (var t in mine)
             {

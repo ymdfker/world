@@ -161,7 +161,7 @@ public static class WillTests
         T.Case("决策·7 兔主缺能量、谷主缺蛋白：提议交换被接受（交易出现）", () =>
         {
             var w = BTH.W; var bs = new Bodies(); var ms = new Minds(); var ws = new Wills(ms, 3);
-            var a = Man(bs, 30.5f, 30.5f, 25, 2); var b = Man(bs, 30.6f, 30.5f, 25, 2);
+            var a = Man(bs, 30.5f, 30.5f, 25, 2); var b = Man(bs, 30.6f, 30.5f, 25, 2); Dress(a); Dress(b);   // 冬天（约 −2 °C）：都穿着冬衣（光身子冻着时先顾体温，原先靠把口粮「穿」在身上取暖才谈成）
             b.Female = true; b.PregnantAt = w.Tick; b.ProtRes = 0;            // 怀着孩子：蛋白要得多
             // 兔主：几只瘦兔（蛋白折能封顶、两三天就烂）；谷主：一仓干谷（能量够半年，蛋白只够约三分之一）
             var rabbits = Enumerable.Range(0, 6).Select(_ => Meat(w, a, 1.5f)).ToList();

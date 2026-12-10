@@ -9,7 +9,7 @@ namespace Xianxia.Volition
 {
     public struct Vital
     {
-        public float R, N, H, F, A, L;            // 储备 kg、月需 kg、伤、力 N、岁、寿元
+        public float R, N, H, F, A, L;            // 储备 kg（亏空记成负：饿瘦了的离饿死更近）、月需 kg、伤、力 N、岁、寿元
         public float Ext;                         // 预测到的外来伤害（每预测期）
         public float Pr, Pn, Wl, Tc, Bl, Bd;      // 蛋白储备−亏 kg、蛋白月需 kg、缺水/体重、体温、失血比、出血率（血量/s）
         public float Drop, Sh, Sl;                // 此处稳态体温比当下低多少 °C（本体感的冷暖往下推）、为撑体温发抖每月多耗的 kg（已并进 N）、困（欠睡份数）
@@ -25,7 +25,7 @@ namespace Xianxia.Volition
         {
             float h = 0; foreach (var x in b.XueHurt) h += x;
             float bv = Math.Max(1e-3f, BodyRules.BloodVol(b));
-            var v = new Vital { R = b.Reserve, N = NeedOf(b), H = h / BodyRules.HurtK + BodyRules.BodyHurt(b), F = Stamina.Fmax(b), A = b.Age, L = b.Life,
+            var v = new Vital { R = b.Reserve - b.Deficit, N = NeedOf(b), H = h / BodyRules.HurtK + BodyRules.BodyHurt(b), F = Stamina.Fmax(b), A = b.Age, L = b.Life,
                 Pr = b.ProtRes - b.ProtDef, Pn = BodyRules.ProtNeed(b), Wl = b.WaterLack / Math.Max(1, b.Mass), Tc = b.Tc, Bl = b.Bled / bv, Bd = b.Bleed / bv, Sl = b.Sleepy };
             return Warmth(v, b, b.Env);
         }

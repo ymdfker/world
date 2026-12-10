@@ -41,10 +41,21 @@ namespace Xianxia.Body
         // 辟谷不是境界给的：肉身灵气浓、丹田有积蓄，身体就靠灵气自养，越开发越不需要五谷。
         // 自养份额 = ρ/ρ₁ + 丹田/DanBase；淬到 ρ₁（筑基身体的常态）或丹田凝满即完全不用吃。玩家可用 Bigu 直接关掉饥饿
         public static float SelfSustain(Body b) => Math.Min(1f, b.Rho / Rho1 + b.Dantian / DanBase);
-        public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.NeedOverride >= 0 ? b.NeedOverride : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
-        // 亏空期间衰弱（原式）；失水：最大肌力随失水比例小幅下降——失水 3–4 % 体重时力量约 −2 %（Judelson 2007 综述，Sports Med 37:907）→ 每 1 % 失水约 −0.6 %。
+        public static float NeedBase(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.NeedOverride >= 0 ? b.NeedOverride : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
+        // 饿瘦了：储备（脂）吃完后亏空由瘦体（肌肉等）烧出来。瘦体能量密度约 7.6 MJ/kg（Hall 2008, Int J Obes 32:573），
+        //   瘦体约占体重 80 %（成人体脂 15–20 %，Gallagher 2000）。基础代谢 ∝ 瘦体（Keys 1950 明尼苏达饥饿实验：BMR 降 39 %），
+        //   肌力 ∝ 肌量（同实验：体重 −24 % 时握力、背力降 20–30 %）。原式亏空一出现力气就减半、需要量不变 → 越饿越抖不动、越抖越亏
+        public const float LeanJPerKg = 7.6e6f, LeanFrac = 0.8f;
+        public static float LeanLeft(Body b)
+        {
+            if (b.Deficit <= 0) return 1;
+            float wet = b.Species < 0 ? b.Mass : b.Mass / Xianxia.Life.Species.All[b.Species].DryFrac;
+            return Math.Clamp(1 - b.Deficit * Xianxia.Act.Stamina.JPerKg / LeanJPerKg / (LeanFrac * Math.Max(1, wet)), 0, 1);
+        }
+        public static float Need(Body b) => NeedBase(b) * LeanLeft(b);
+        // 失水：最大肌力随失水比例小幅下降——失水 3–4 % 体重时力量约 −2 %（Judelson 2007 综述，Sports Med 37:907）→ 每 1 % 失水约 −0.6 %。
         //   原式失水过 5 % 就力气减半，叠上伤 → 背不动自己穿的衣、走不到几十米外的水边
-        public static float Weak(Body b) => (b.Deficit > 0 ? 0.5f : 1) * Math.Max(0, 1 - 0.6f * b.WaterLack / Math.Max(1, b.Mass));
+        public static float Weak(Body b) => LeanLeft(b) * Math.Max(0, 1 - 0.6f * b.WaterLack / Math.Max(1, b.Mass));
 
         // 自己吃（两岁以下自己吃不了）。kg：吃下多少（整样东西按比例）。返回吃下的 kg
         public static float Eat(Body b, Thing food, float kg, WorldField w) => b.Age < 2 ? 0 : Into(b, b, food, kg, w);
@@ -82,7 +93,7 @@ namespace Xianxia.Body
             {
                 float lack = -net, use = Math.Min(b.Reserve, lack);
                 b.Reserve -= use; b.Deficit += lack - use;
-                if (b.Deficit >= need) Die(b, w, "starve");
+                if (b.Deficit >= NeedBase(b)) Die(b, w, "starve");   // 亏空满一个月（未瘦时）的基础需要 ≈ 瘦体烧掉一半：身体蛋白耗去 1/3–1/2 即死（Cahill 2006, Annu Rev Nutr 26:1）
             }
         }
 

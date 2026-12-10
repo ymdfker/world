@@ -242,7 +242,7 @@ public static class LearnTests
                     // 5 岁存活：只报不断言（6 种子里方向不定）
                     string Kid(int g) { var k = p.Bs.All.Where(b => b.MotherId != 0 && p.Group[b.Id] == g && b.BornTick <= p.W.Tick - 60).ToList(); return k.Count == 0 ? "-" : $"{k.Count(b => b.Alive || b.DeathTick - b.BornTick >= 60) / (float)k.Count:F2}"; }
                     log.Add($"种子{70 + s} 荒月喂人 平常 {f0:P0} / 荒处 {f1:P0}；种法强度 荒前 {preAvg:F1} → 荒完 {postAvg:F1} → 丰一年 {backAvg:F1}；5 岁存活 平常 {Kid(0)} / 荒处 {Kid(1)}");
-                    if (f1 >= f0 + 0.1f) feedOk++;
+                    if (f1 >= 1.2f * f0) feedOk++;   // 相对多两成（原「多 10 个百分点」假定平常只喂 25 %；饿瘦了基础代谢降、一口吃的对瘦孩子更值，平常也喂得多了）
                     if (postAvg <= 0.5f * preAvg) dropOk++;
                     if (backAvg >= 2 * postAvg + 1) backOk++;
                 }

@@ -121,7 +121,7 @@ namespace Xianxia.Body
                 b.HeatMade += (double)(basal + work + shiv) * h; b.HeatFire += (double)e.Fire * h;
                 b.HeatLost += (double)qin * h - (double)C * (t1 - b.Tc) + (double)sweat * Latent * h;   // 散失 = 收入 − 存下（含出汗蒸发）
                 b.Tc = t1;
-                b.Worked += shiv * h / Xianxia.Act.Stamina.JPerKg;   // 发抖直接耗能（不经肌肉效率）
+                b.Worked += shiv * h / Xianxia.Act.Stamina.JPerKg; b.Shivered += shiv * h / Xianxia.Act.Stamina.JPerKg;   // 发抖直接耗能（不经肌肉效率）
                 float lost = (WaterBasal * M + sweat) * h; b.WaterLack += lost; b.WaterOut += lost;
                 BleedFor(b, h);
                 if (b.WaterLack >= LackDie * M) b.Doom = "thirst";

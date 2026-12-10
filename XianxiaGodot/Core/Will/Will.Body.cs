@@ -31,7 +31,10 @@ namespace Xianxia.Volition
                 if (t.Worn || t.Dry <= 0) continue;
                 float r = BodyRules.Insul(t, A); if (r <= 1e-4f) continue;
                 var e = B.Env; e.Rclo += r;
-                float g = Vital.Haz(_v, P.Horizon) - Vital.Haz(Vital.Warmth(_v, B, e), P.Horizon);
+                float g = WarmGain(e, P.Horizon);
+                // 穿上的就不再当口粮（本体感身上能吃的不算穿着的，MyStock；吃也只吃没穿的）：能吃的那件穿上，丢掉它当饭的值。
+                //   原先不扣 → 摘来的块根一块块「穿」在身上（每块一点热阻），一身二三十公斤吃的，人饿死
+                if (DigOf(t) > 0) { var rest = new List<Lot>(_stock); rest.RemoveAll(x => x.Id == t.Id); g -= P.Wt[0] * GainAdd(_v, rest, LotOf(t)); }
                 if (g <= 0) continue;
                 var p = new Plan { Gain = g, Thing = t };
                 p.Add(new A { Verb = Verb.Wear, Target = t, Sec = Verbs.HandSec });
@@ -48,7 +51,14 @@ namespace Xianxia.Volition
             var probe = new Thing(); Array.Copy(fuel.C, probe.C, probe.C.Length); probe.Temp = FlameC; probe.Burning = true;
             var e = B.Env; e.Fire += BodyRules.Radiant(probe, FireSitM, e.Ta);
             float f = (float)Math.Min(1, Matter.BurnSec(fuel.FuelMass) / (P.Horizon * Clock.Month));
-            return f * (Vital.Haz(_v, P.Horizon) - Vital.Haz(Vital.Warmth(_v, B, e), P.Horizon));
+            return WarmGain(e, f * P.Horizon);
+        }
+        // 在环境 e 里待 months 个月比现在好多少（冷险之差，按占预测期的比例；同原式）。
+        //   试过把少抖省下的能按 Effort（MaxKeep 看储备）记进来：测试「决策·4」里人被拉时去「穿」手上那包糖（松散料按 Insul 算得出大热阻）→ 松散料当衣的热阻另查，先不加
+        float WarmGain(Env e, float months)
+        {
+            var w2 = Vital.Warmth(_v, B, e);
+            return (Vital.Haz(_v, P.Horizon) - Vital.Haz(w2, P.Horizon)) * months / P.Horizon;
         }
     }
 }

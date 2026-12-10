@@ -183,10 +183,10 @@ namespace Xianxia.Worlds
                     if (o.MotherId != 0) m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "MotherId", Value = o.MotherId, Tick = t, Clarity = 20 }, t);
                     if (o.FatherId != 0) m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "FatherId", Value = o.FatherId, Tick = t, Clarity = 20 }, t);
                 }
-                foreach (var (act, outcome, conds, s) in Ancestors.Lore)
+                foreach (var (act, outcome, conds, s, lag) in Ancestors.Lore)
                 {
                     if (Array.IndexOf(LoreKeep, outcome) < 0) continue;
-                    var r = new Recipe { Act = act, Outcome = outcome, Via = new[] { Ancestors.Elder }, Strength = s };
+                    var r = new Recipe { Act = act, Outcome = outcome, Via = new[] { Ancestors.Elder }, Strength = s, Lag = lag };
                     foreach (var cd in conds) r.Conds[cd] = 2;
                     m.Inherit(r, t);
                 }

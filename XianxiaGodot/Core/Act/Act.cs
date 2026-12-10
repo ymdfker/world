@@ -52,13 +52,17 @@ namespace Xianxia.Act
     {
         readonly LinkedList<Act> _q = new LinkedList<Act>();
         public double Done;                 // 上一件做完的时刻
-        public double Start = -1;           // 队首开工的时刻；-1 = 还没开工
+        public const double NotYet = double.NegativeInfinity;
+        public double Start = NotYet;       // 队首开工的时刻（自本月月初的秒，跨月的那件可为负）；NotYet = 还没开工
+        public bool Begun => Start > NotYet;
+        // 换月：时刻都记成「自本月月初的秒」，月初把上月的刻度平移 −一月（不然上月末开工的那件在新月里要等到下月才算完）
+        public void Shift(double dt) { Done -= dt; if (Begun) Start -= dt; }
         public int Batch = 1;               // 这一笔合了几件（粗算）
         public int Count => _q.Count;
         public Act Head => _q.First?.Value;
         public IEnumerable<Act> Items => _q;
         public Act Add(Act a) { _q.AddLast(a); return a; }
-        public void Front(Act a) { _q.AddFirst(a); Start = -1; }
+        public void Front(Act a) { _q.AddFirst(a); Start = NotYet; }
         public Act Pop() { var a = _q.First.Value; _q.RemoveFirst(); return a; }
         // 队首起连续相同的件数（粗算合并用）
         public int Run() { int n = 0; Act h = Head; foreach (var a in _q) { if (!a.Same(h)) break; n++; } return n; }

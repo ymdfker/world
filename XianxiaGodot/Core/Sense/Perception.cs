@@ -29,7 +29,7 @@ namespace Xianxia.Sense
             float eye = Organs.Eye(me); if (eye <= 0) return 0;
             float mx = BodyRules.Mx(me), my = BodyRules.My(me), bx = BodyRules.Mx(b), by = BodyRules.My(b);
             float d = Math.Max(0.5f, Dist(mx, my, bx, by)), size = Organs.Size(b);
-            level = sc.LightAt(bx, by);
+            level = sc.LightAt(bx, by, d / (eye * size));
             float c = eye * level * size / d; if (c < 1) return 0;
             var p = sc.Path(mx, my, Mz(sc, me), bx, by, sc.Ground(bx, by) + size / 2);
             if (p.Ground || p.Walls > 0) return 0;
@@ -47,7 +47,7 @@ namespace Xianxia.Sense
             // ---------- 看：身体、火、地面痕迹 ----------
             if (eye > 0)
             {
-                float range = eye * sc.MaxLight * sc.MaxBody;
+                float range = sc.SeeRange(mx, my, eye * sc.MaxBody);
                 var near = new List<Body>(); sc.BodiesNear(mx, my, range, near);
                 foreach (var b in near)
                 {
@@ -81,7 +81,7 @@ namespace Xianxia.Sense
             }
 
             // ---------- 信号：声、看得见的变化、灵气扰动 ----------
-            float reach = Math.Max(Math.Max(1200, eye * sc.MaxLight * 2), QiRules.ShenshiMaxRange);
+            float reach = Math.Max(Math.Max(1200, sc.SeeRange(mx, my, eye * 2)), QiRules.ShenshiMaxRange);
             var sigs = new List<Signal>(); w.Signals.Near(mx, my, reach, sigs, sc.SinceOf != null ? sc.SinceOf(me) : sc.SinceId);   // 信号是瞬时的：只收上次感知之后发出的
             foreach (var s in sigs)
             {
@@ -156,7 +156,7 @@ namespace Xianxia.Sense
         // 自己身体此刻的状态
         static void Feel(Scene sc, Body me, float mx, float my, List<Percept> into)
         {
-            long t = sc.W.Tick; float hurt = 0; foreach (var h in me.XueHurt) hurt += h;
+            long t = sc.W.Tick; float hurt = BodyRules.BodyHurt(me); foreach (var h in me.XueHurt) hurt += h;   // 痛：经脉伤 + 皮肉伤（切口、挫伤、失血；原先只算经脉 → 挨刀的人兽不觉得，照旧吃草）
             void St(string prop, object v) => into.Add(Self(t, mx, my, me, new Change { Of = Subject.Body, Id = me.Id, Prop = prop, To = v }, me.Id));
             St("XueHurt", hurt); St("Reserve", me.Reserve); St("Deficit", me.Deficit);
             if (me.Shenshi > 0) St("Qi", me.Qi);
@@ -180,7 +180,7 @@ namespace Xianxia.Sense
                     if (!WorldField.InMap(x, y)) continue;
                     int i = WorldField.Idx(x, y); bool here = x == cx && y == cy;
                     float px = (x + 0.5f) * cm, py = (y + 0.5f) * cm, d = Math.Max(cm / 2, Dist(mx, my, px, py));
-                    float c = eye * sc.LightAt(px, py) * PatchSize / d; if (c < 1 && !here) continue;
+                    float c = eye * sc.LightAt(px, py, here ? 0 : d / (eye * PatchSize)) * PatchSize / d; if (c < 1 && !here) continue;
                     c = Math.Max(c, 1); var g = Organs.GradeOf(c);
                     if (me.Species >= 0)
                     {   // 兽看地：自己认得的草木（食谱里的）在这格有多少啃得着的（一眼看得出一片青草、灌丛；同 Ripe 的看法）
@@ -228,10 +228,10 @@ namespace Xianxia.Sense
         static void SeeTraces(Scene sc, Body me, float eye, float mx, float my, float mz, List<Percept> into)
         {
             long since = sc.TraceSince != null ? sc.TraceSince(me) : 0;
-            float r = eye * sc.MaxLight * Traces.MaxSize;
             if (sc.S.Traces.Count == 0) return;
+            float r = sc.SeeRange(mx, my, eye * Traces.MaxSize);
             var paths = new Dictionary<int, PathInfo>();
-            float cmM = WorldField.CellMeters, lightMax = eye * sc.MaxLight;
+            float cmM = WorldField.CellMeters, lightMax = r / Traces.MaxSize;   // 眼力 × 我这里够得着的最亮（同 r 的界）
             bool Hidden(int big)
             {   // 这格最显眼的痕迹在格里离我最近的一点也看不见：整格跳过（与逐条看结果相同，只为省算）
                 if (!sc.S.TraceMax.TryGetValue(big, out var sz)) return true;
@@ -264,7 +264,8 @@ namespace Xianxia.Sense
                     {
                         if (t.Seq <= since) continue;   // 上回已看过（主循环按人给）
                         float tx = t.Fx + 0.5f, ty = t.Fy + 0.5f, d = Math.Max(0.5f, Dist(mx, my, tx, ty));
-                        float c = eye * sc.LightAt(tx, ty) * t.Size * Math.Min(1, t.Depth / TraceDepthSeen) / d; if (c < 1) continue;
+                        float vis = t.Size * Math.Min(1, t.Depth / TraceDepthSeen);
+                        float c = eye * sc.LightAt(tx, ty, d / Math.Max(1e-9f, eye * vis)) * vis / d; if (c < 1) continue;
                         int key = t.Fy * Shape.FW + t.Fx;   // 同一细格的痕迹视线相同：一次看只算一回
                         if (!paths.TryGetValue(key, out var p)) paths[key] = p = sc.Path(mx, my, mz, tx, ty, sc.Ground(tx, ty) + 0.05f);
                         if (p.Ground || p.Walls > 0) continue;

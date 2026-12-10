@@ -29,6 +29,7 @@ namespace Xianxia.Volition
         public float Arm = 1;                      // 我出手的力倍数（拿了家伙）
         public Thing Thing; public int Other;      // 牵涉的东西、人
         public bool Kill;                          // 对他出手要命（猎）
+        public float Dose;                         // 猎：一下占他致死量多少
         public int Depth; public float Score, Threat;
         public Fact From;                          // 依据的记忆（亲见 / 听说）
         public object Note;                        // 说出的话（提议等）
@@ -245,19 +246,27 @@ namespace Xianxia.Volition
             TakeEat(w, pl, t, g);
             return pl;
         }
-        // 活物：走近、打；把握 = 胜率 × 追得上（离得越远越难）
+        // 活物：走近、拿身上最趁手的家伙打到他死。要打几下按打的物理（Work.Dose：石片划口流血、钝石挫伤，占致死量多少）；
+        //   他挨了一下会怎样：替他算「走开 / 让 / 还手」（Others.Flee），走开了就只剩已经打上的那几下（够致死的血流在路上，他照样死）。
+        //   原先：不拿家伙（身上有石片也空手打）；把握 = 比力气（那是扭打，不是打死）；一下就算到手
+        public const int HuntMaxBlows = 60;    // 一个方案至多排一分钟的挥击（每下一件 1 s；没打死做完会重想再接着打——算力上的切分，不是规则）
         static Plan Hunt(Will w, Fact f, float p, Comp c)
         {
             var o = w.Body(f.Id); if (o == null) return null;
             var (hx, hy) = w.PosOf(f.Id) ?? (f.X, f.Y);
             float d = Will.Dist(w.Mx, w.My, hx, hy);
-            var his = Others.Seen(w, f.Id); float mine = Stamina.Fmax(w.B);
-            var pl = new Plan { Other = f.Id, From = f, Kill = true };
+            var his = Others.Seen(w, f.Id); float mine = Stamina.Fmax(w.B), mass = Others.MassOf(w, f.Id);
+            Thing tool = null; float dose = Work.Dose(mine, Stamina.Aim(w.B, 0), null, mass);
+            foreach (var t in w.Held()) { if (t.Worn) continue; float dt = Work.Dose(mine, Stamina.Aim(w.B, 0), t, mass); if (dt > dose) { dose = dt; tool = t; } }
+            int blows = (int)Math.Min(HuntMaxBlows, Math.Ceiling(1 / Math.Max(1e-6f, dose)));
+            var pl = new Plan { Other = f.Id, From = f, Kill = true, Thing = tool, Dose = dose };
             WalkTo(w, pl, hx, hy);
-            pl.Add(new A { Verb = Verb.Force, Push = Push.Strike(mine), Other = o, Sec = 1 });
-            pl.Joules += mine * Work.Swing;
-            pl.P = p * Others.Win(mine, his.F) * 10 / (10 + d);
-            pl.Get = new Lot { Kg = Others.MassOf(w, f.Id) * 0.5f * w.Edible(c), Keep = 1, Id = 0 };
+            for (int k = 0; k < blows; k++) pl.Add(new A { Verb = Verb.Force, Push = Push.Strike(mine), Other = o, Tool = tool, Sec = 1 });
+            pl.Joules += mine * Work.Swing * blows;
+            float flee = Others.Flee(w, f.Id, 1, dose);   // 挨了第一下就走开的概率
+            float stay = (1 - flee) * Others.Win(mine, his.F) * Math.Min(1, blows * dose);   // 不走：站着跟我斗，这一阵打得够
+            pl.P = p * (flee * Math.Min(1, dose) + stay) * 10 / (10 + d);
+            pl.Get = new Lot { Kg = mass * 0.5f * w.Edible(c), Keep = 1, Id = 0 };
             return pl;
         }
         // 草木（4a）：走到记得有吃的那格、拉（摘）一阵；到手按记得的量与手摘的快慢（吃在月末，同搭架「吃身上的」）
@@ -267,9 +276,9 @@ namespace Xianxia.Volition
             float ripe = w.M.Get(Subject.Cell, f.Id, "Ripe")?.Value is float r ? r : 0; if (ripe < Perception.RipeSeen) return null;
             var pl = new Plan { From = f, P = p };
             WalkTo(w, pl, (f.Id % WorldField.GW + 0.5f) * WorldField.CellMeters, (f.Id / WorldField.GW + 0.5f) * WorldField.CellMeters);
-            pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = PickSec });
-            pl.Joules += PickN * Stamina.VIso * (float)PickSec;
-            float kg = Math.Min(ripe, (float)(Work.PickDry * PickSec));
+            float kg = Math.Min(ripe, (float)(Work.PickDry * PickSec)); double sec = kg / Work.PickDry;   // 摘光了就停（Work.Pick 同）
+            pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = sec });
+            pl.Joules += PickN * Stamina.VIso * (float)sec;
             pl.Get = new Lot { Kg = kg * w.Edible(Comp.Sugar), Keep = w.KeepOfComp(Comp.Sugar), Pro = 0.05f * kg };
             return pl;
         }
@@ -287,7 +296,7 @@ namespace Xianxia.Volition
                 float y = m.Get(Subject.Patch, f.Id, "Yield")?.Value is float seen ? seen : m.ExpectYield(veg);
                 if (!(y > 0)) continue;
                 float kg = Math.Min(cap, y), p = Math.Min(1, m.Cur(f, tick)) * m.Belief(f);
-                float v = kg * p / (1 + (d / Verbs.WalkV + (float)PickSec) / 3600);
+                float v = kg * p / (1 + (d / Verbs.WalkV + kg / Work.PickDry) / 3600);
                 if (best.Count < FarCands || v > best[best.Count - 1].v)
                 {
                     best.Add((f, kg, v)); best.Sort((a, b) => b.v != a.v ? b.v.CompareTo(a.v) : a.f.Id.CompareTo(b.f.Id));
@@ -298,8 +307,9 @@ namespace Xianxia.Volition
             {
                 var pl = new Plan { From = f, P = Math.Min(1, m.Cur(f, tick)) * m.Belief(f) };
                 WalkTo(w, pl, f.X, f.Y);
-                pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = PickSec });
-                pl.Joules += PickN * Stamina.VIso * (float)PickSec;
+                double sec = kg / Work.PickDry;
+                pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = sec });
+                pl.Joules += PickN * Stamina.VIso * (float)sec;
                 pl.Get = new Lot { Kg = kg * w.Edible(Comp.Sugar), Keep = w.KeepOfComp(Comp.Sugar), Pro = 0.05f * kg };
                 all.Add(pl);
             }
@@ -337,8 +347,10 @@ namespace Xianxia.Volition
             foreach (var s in sub) { foreach (var a in s.Acts) if (a.Verb != Verb.Eat) pl.Add(a); pl.Joules += s.Joules; p *= s.P; tool ??= s.Thing; }
             var push = Push.Parse(r.Act.StartsWith("Push=") ? r.Act.Substring(5) : r.Act);
             if (tool == null) foreach (var t in w.Held()) { tool = t; break; }
-            pl.Add(new A { Verb = Verb.Force, Push = push, Target = tool, Sec = Math.Max(1, push.Sec) });
-            pl.Joules += push.N * Math.Max(push.V, Stamina.VIso) * push.Sec;
+            // 做多久：按记得的动手到出结果的时长（Lag，亲历或祖传）；不知道按用力本身的时长。原先一律用力本身的 1 s：磨 1 秒的火永远生不起来（磨着火即停，见 Verbs.Apply）
+            double sec = r.Lag > 0 ? r.Lag : Math.Max(1, push.Sec);
+            pl.Add(new A { Verb = Verb.Force, Push = push, Target = tool, Sec = sec });
+            pl.Joules += push.N * Math.Max(push.V, Stamina.VIso) * (float)sec;
             pl.P = p * (r.Hits + 1f) / (r.Tries + 2f) * Math.Min(1, r.Strength / 10);
             pl.Thing = tool; pl.Recipe = r;
             return pl;

@@ -33,6 +33,15 @@ namespace Xianxia.Volition
             float yield = -loss, fight = -(1 - pw) * (loss + cost);
             return Soft(me.P, fight, yield);
         }
+        // 要他命的（猎）：他挨了一下的回应 {让, 还手, 走开}。走开：已挨的那下够致死（dose ≥ 1）就照样死，不够就逃掉（走开的物理见 Threats.flee，
+        //   人兽步速相同 Verbs.WalkV，追不上）。返回「走开」的概率（用我的权重替他算，同 SimHarm）
+        public static float Flee(Will me, int who, float loss, float dose)
+        {
+            var his = Seen(me, who);
+            float pw = Win(his.F, Stamina.Fmax(me.B)), cost = me.P.HarmCost;
+            float stay = Math.Max(-loss, -(1 - pw) * (loss + cost)), go = -loss * Math.Min(1, dose);
+            return Soft(me.P, go, stay);
+        }
         // 两样里选前一样的概率
         public static float Soft(WillParams P, float a, float b)
         {
@@ -59,7 +68,8 @@ namespace Xianxia.Volition
             var his = Seen(me, p.Other); float mine = now.F * p.Arm, win = Win(mine, his.F);
             int seen = me.Witnesses(p.Other, tick);
             float loss = p.Kill ? 1 : LossOf(me, p.Other, p.Get);
-            float hit = SimHarm(me, p.Other, loss);   // 他被我这样对待时怎么回应：替他算（印象是平常时候伤人的频率，不是挨打时还手的频率）
+            float hit = SimHarm(me, p.Other, loss);
+            if (p.Kill) hit *= 1 - Flee(me, p.Other, loss, p.Dose);   // 要他命的：他多半走开，不还手   // 他被我这样对待时怎么回应：替他算（印象是平常时候伤人的频率，不是挨打时还手的频率）
             return hit * (1 - win) * me.P.HarmCost + seen * me.P.HarmCost * me.P.Horizon / (Mind.PriorN + 2) + Avenge(me, p.Other, loss, mine, tick);
         }
         // 苦主的血亲（我记得的、还活着的）：他们失去的是 亲缘 × 苦主所失；各自替他算一遍「让 / 找我算账」（同 SimHarm，用他们的损失），
@@ -74,11 +84,14 @@ namespace Xianxia.Volition
                 d += fight * (1 - Win(mine, his.F)) * me.P.HarmCost;
             }
             // 不知道他爹娘是谁 ≠ 他没有爹娘：未长成的（GrowUp 岁前离不开养他的人）爹娘按在世算，身量按我所见的一般大人（同 Seen 的缺省）
-            if (me.M.Get(Subject.Body, victim, "Age")?.Value is int age && age < BodyRules.GrowUp)
+            //   「未长成」「一般大人」按他那一种（鹿 2 岁长成、成年 80 kg）；原先一律按人的 GrowUp 16 岁 → 3 岁的成年鹿也当有爹娘来报仇
+            int kind = me.KindOf(victim); var vsp = kind >= 0 && kind < Xianxia.Life.Species.All.Length ? Xianxia.Life.Species.All[kind] : null;
+            float grow = vsp != null ? vsp.MatureYr : BodyRules.GrowUp, adult = vsp != null ? vsp.Adult : me.B.Mass;
+            if (me.M.Get(Subject.Body, victim, "Age")?.Value is int age && age < grow)
                 foreach (var prop in new[] { "MotherId", "FatherId" })
                 {
                     if (me.M.Get(Subject.Body, victim, prop) != null) continue;
-                    float hf = Stamina.F0 * MathF.Pow(me.B.Mass / 60, 2f / 3), pw = Win(hf, mine), l = 0.5f * loss;
+                    float hf = Stamina.F0 * MathF.Pow(adult / 60, 2f / 3), pw = Win(hf, mine), l = 0.5f * loss;
                     float fight = Soft(me.P, -(1 - pw) * (l + me.P.HarmCost), -l);
                     d += fight * (1 - Win(mine, hf)) * me.P.HarmCost;
                 }

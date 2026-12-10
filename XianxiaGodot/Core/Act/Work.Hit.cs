@@ -15,9 +15,24 @@ namespace Xianxia.Act
         static readonly Thing Flesh = MakeFlesh();
         static Thing MakeFlesh() { var t = new Thing { Block = 1 }; t.C[(int)Comp.Protein] = 0.25f; t.C[(int)Comp.Fat] = 0.05f; t.C[0] = 0.7f; return t; }
 
+        // 够得着：臂长约 0.44 × 身高（Winter 2009《Biomechanics and Motor Control of Human Movement》表 4.1），1.7 m 人约 0.75 m；加半步 ≈ 1 m。
+        //   原先打身体不看远近（走到他「原来」在的地方，他早走开 50 m 也照样打中）
+        public const float ReachM = 1;
+        public static bool InReach(B b, B o) { float dx = (b.X - o.X) * WorldField.CellMeters, dy = (b.Y - o.Y) * WorldField.CellMeters; return dx * dx + dy * dy <= ReachM * ReachM; }
+
+        // 一下打在 target 身上占致死量的多少（同 Hit 的式，aim 取 a；切口按凝住前流光的血 BleedK·kg·ClotTau 计）——方案估「要打几下」用
+        public static float Dose(float n, float aim, Thing tool, float mass)
+        {
+            float E = n * Swing, pr = n * ImpactK / (tool ?? Hand).Contact, sig = Flesh.Strength * 1e6f, d = 0;
+            if (pr > sig) d += BleedK * CutK * E * (1 - sig / pr) * aim * BodyRules.ClotTau / (BodyRules.BleedDie * BodyRules.BloodK * Math.Max(1, mass));
+            else d += E * aim / BruiseJ / (BruiseDie * Math.Max(1, mass) / 60);
+            return d;
+        }
+
         public static void Hit(B b, Thing tool, B target, Push p, WorldField w, Clock c, int loud = 1)
         {
             if (target == null || !target.Alive) return;
+            if (!InReach(b, target)) { Stamina.Spend(b, Math.Min(p.N, Stamina.Fmax(b)) * Swing, c); return; }   // 挥了个空
             double now = c?.Now ?? 0;
             float n = Math.Min(p.N, Stamina.Fmax(b)), aim = Stamina.Aim(b, Skill.Of(b, tool, Mode.Strike, Flesh, now));
             float E = n * Swing;

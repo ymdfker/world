@@ -14,7 +14,7 @@ namespace Xianxia.Sense
     public struct Fire { public Thing T; public float X, Y, K; }   // K = FireK × 可燃料 kg^(2/3)
 
     // 两点之间的路上有什么
-    public struct PathInfo { public bool Ground; public int Walls; public float WallDb; public float Leaf; }
+    public struct PathInfo { public bool Ground; public int Walls; public float WallDb; public float Leaf; public bool Built; }   // Built：路上经过动过的大格（构件、挖过的地势会变）
 
     public sealed class Scene
     {
@@ -119,6 +119,25 @@ namespace Xianxia.Sense
             if (Fires.Count > 0) l += FireLight(fx, fy);
             return l;
         }
+        // 光至少要 need 才有用（看得见的门槛）：先用不算遮挡的上界（天光 + 各火 K/(d²+1)）判，过不了门槛就不去逐火算视线（结果与 LightAt 判门槛相同，只为省算）
+        public float LightAt(float x, float y, float need)
+        {
+            if (Fires.Count == 0) return LightAt(x, y);
+            int fx = (int)MathF.Floor(x), fy = (int)MathF.Floor(y);
+            float l = SkyLight;
+            if (Shape.InFine(fx, fy))
+            {
+                l *= MathF.Exp(-Canopy(Shape.BigOf(fx, fy)));
+                if (S != null && S.RoomAt(fx, fy) > 0) l *= RoofK;
+            }
+            if (l + (MaxLight - SkyLight) < need) return l + (MaxLight - SkyLight);
+            long key = ((long)fy << 32) | (uint)fx;
+            if (_fireLit.TryGetValue(key, out float v)) return l + v;
+            float cx = fx + 0.5f, cy = fy + 0.5f, up = 0;
+            foreach (var f in Fires) { float dx = f.X - cx, dy = f.Y - cy, d2 = dx * dx + dy * dy; if (d2 <= FireReach(f.K) * FireReach(f.K)) up += f.K / (d2 + 1); }
+            if (l + up < need) return l + up;
+            return l + FireLight(fx, fy);
+        }
         // 某细格（中心、离地 1 m）收到的火光，按细格缓存（同一场景里许多感知者共用）
         float FireLight(int fx, int fy)
         {
@@ -130,18 +149,43 @@ namespace Xianxia.Sense
             {
                 float dx = f.X - x, dy = f.Y - y, d2 = dx * dx + dy * dy, e = f.K / (d2 + 1);
                 if (d2 > FireReach(f.K) * FireReach(f.K)) continue;
-                if ((int)MathF.Floor(f.X) != fx || (int)MathF.Floor(f.Y) != fy)
-                {
-                    var p = Path(f.X, f.Y, Ground(f.X, f.Y) + 0.5f, x, y, z);
-                    if (p.Ground || p.Walls > 0) continue;
-                    e *= MathF.Exp(-p.Leaf);
-                }
+                if ((int)MathF.Floor(f.X) != fx || (int)MathF.Floor(f.Y) != fy) e *= Through(f, fx, fy, x, y, z);
                 l += e;
             }
             _fireLit[key] = l; return l;
         }
+        // 火到这格的透光（0 = 挡住，否则 exp(−叶)）：只随地势、树叶（按月）、构件变，与火多旺无关 → 跨片缓存（一片一个 Scene，原先每片每格对每处火重算视线）；
+        //   路上经过动过的大格（会盖墙、挖地）不缓存
+        sealed class SightCache { public long Tick = long.MinValue; public readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int, int), float> M = new System.Collections.Concurrent.ConcurrentDictionary<(int, int, int, int, int), float>(); }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldField, SightCache> _sight = new System.Runtime.CompilerServices.ConditionalWeakTable<WorldField, SightCache>();
+        SightCache _sc;
+        float Through(Fire f, int fx, int fy, float x, float y, float z)
+        {
+            if (_sc == null) { var c = _sight.GetValue(W, _ => new SightCache()); lock (c) if (c.Tick != W.Tick) { c.M.Clear(); c.Tick = W.Tick; } _sc = c; }
+            var key = (f.T.Id, BitConverter.SingleToInt32Bits(f.X), BitConverter.SingleToInt32Bits(f.Y), fx, fy);   // 火的确切位置（拿在手里的火会动）
+            if (_sc.M.TryGetValue(key, out float k)) return k;
+            var p = Path(f.X, f.Y, Ground(f.X, f.Y) + 0.5f, x, y, z);
+            k = p.Ground || p.Walls > 0 ? 0 : MathF.Exp(-p.Leaf);
+            if (!p.Built) _sc.M[key] = k;
+            return k;
+        }
         float _fireReachMax => _frm ??= ComputeReach(); float? _frm;
         float ComputeReach() { float r = 0; foreach (var f in Fires) r = Math.Max(r, FireReach(f.K)); return r; }
+        // 站在 (mx, my) 的人、眼力 × 对象大小 = k：多远之外一定看不见。离我 d 的一点，光至多 天光 + Σ 火 K/((火距我 − d)⁺² + 1)（每处火离那点至少这么远）；
+        //   看得见要 d ≤ k × 光(d)。从全图最亮的估计 k × MaxLight 往下迭代到最大的不动点（光随 d 增，单调收敛，仍是上界）。
+        //   原先一律用全图最亮处（一处火旁）的光定范围：夜里点了火，全图每个人都把全图的身体、痕迹当候选逐个算视线（性能·4a·7 有火后 7→17 s）
+        public float SeeRange(float mx, float my, float k)
+        {
+            float r = k * MaxLight; if (Fires.Count == 0) return r;
+            for (int it = 0; it < 12; it++)
+            {
+                float l = SkyLight;
+                foreach (var f in Fires) { float D = MathF.Sqrt((f.X - mx) * (f.X - mx) + (f.Y - my) * (f.Y - my)), g = Math.Max(0, D - r); l += f.K / (g * g + 1); }
+                float r2 = Math.Min(r, k * l); if (r - r2 < 0.01f * r) { r = r2; break; }
+                r = r2;
+            }
+            return r;
+        }
         public Func<Body, bool> FarDue;   // 远看该不该再看一遍（驱动给；空 = 不远看）
         public float MaxLight;   // 找候选用的最亮处估计（含多处火叠加）
         public float MaxBody = 0.1f;   // 场景里最大的身体（米），定找候选的范围
@@ -171,7 +215,7 @@ namespace Xianxia.Sense
             {
                 float x0 = ax + dx * t / d, y0 = ay + dy * t / d;
                 int cx = (int)MathF.Floor(x0), cy = (int)MathF.Floor(y0);
-                bool owned = S != null && Shape.InFine(cx, cy) && S.Owned[Shape.BigOf(cx, cy)];
+                bool owned = S != null && Shape.InFine(cx, cy) && S.Owned[Shape.BigOf(cx, cy)]; if (owned) r.Built = true;
                 float step = owned ? 0.5f : 5f;
                 t += step; if (t >= d) break;
                 float f = t / d, x = ax + dx * f, y = ay + dy * f;
