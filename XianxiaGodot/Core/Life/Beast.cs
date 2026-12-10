@@ -46,7 +46,7 @@ namespace Xianxia.Life
             float surplus = b.Eaten - BodyRules.Need(b) - b.Deficit, target = MassAt(sp, b.Age);
             if (surplus > 0 && b.Mass < target)
             {
-                float g = Math.Min(Math.Min(surplus * Biota.GrowEff, (target - b.Mass) * sp.DryFrac), L.Nut[c] / Biota.NutK);
+                float g = Math.Min(Math.Min(surplus * Biota.GrowEff, (target - b.Mass) * sp.DryFrac), Math.Max(0, L.Nut[c] / Biota.NutK));
                 b.Mass += g / sp.DryFrac; b.Eaten -= g; L.Respired -= g; L.Nut[c] -= Biota.NutK * g;
             }
             BodyRules.Month(b, w, L.Beasts, () => 0.5);

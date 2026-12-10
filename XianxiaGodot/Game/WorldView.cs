@@ -16,7 +16,7 @@ public partial class WorldView : Control
     public override void _Ready()
     {
         // 命令行：-- seed=N size=WxH（不给就是默认；给了就不读写缓存）
-        int seed = 4, gw = 200, gh = 120; bool custom = false;
+        int seed = 4, gw = 1000, gh = 600; bool custom = false;   // 4a 起默认大图 10×6 km（同生成器、同种子，旧图 size=200x120）
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             if (a.StartsWith("seed=") && int.TryParse(a.Substring(5), out var s)) { seed = s; custom = true; }

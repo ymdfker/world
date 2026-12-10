@@ -39,7 +39,8 @@ namespace Xianxia.Rules
                     {
                         float avail = W.Surf[big] * 1000;
                         float take = Math.Min(need, avail);
-                        t.C[0] += take; W.Surf[big] -= take / 1000;
+                        float s0 = W.Surf[big]; W.Surf[big] = s0 - take / 1000; float c0 = t.C[0]; t.C[0] = c0 + take;
+                        W.Sea += ((double)s0 - W.Surf[big]) - ((double)t.C[0] - c0) / 1000;   // float 舍入的差记海（守恒）
                     }
                 }
                 else if (!t.Sealed && t.C[0] > 0)

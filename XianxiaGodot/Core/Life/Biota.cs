@@ -64,7 +64,7 @@ namespace Xianxia.Life
             _acc = new Acc[WorldField.GH]; for (int y = 0; y < _acc.Length; y++) _acc[y] = new Acc();
         }
 
-        public bool Wet(int i) => W.Surf[i] > 0.5f * Area;      // 平均水深超过半米算水里
+        public bool Wet(int i) => W.MeanDepth(i) > 0.5f;      // 平均水深超过半米算水里（积水 + 流过的河道，Water.MeanDepth）
         public bool Land(int i) => _f.Terrain.Height[i] >= 0 && !Wet(i);
 
         // 外面放进来的（开局、测试）：记 Added

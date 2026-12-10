@@ -34,7 +34,7 @@ namespace Xianxia.Rules
             if (absorb / dry < 0.05f) return null;
             float idry = ink.Dry;
             for (int k = 1; k < Comps.N; k++) { float v = ink.C[k] * kg / idry; ink.C[k] -= v; target.C[k] += v; }
-            for (int e = 0; e < 5; e++) { float q = ink.Qi[e] * kg / idry; ink.Qi[e] -= q; target.Qi[e] += q; }
+            for (int e = 0; e < 5; e++) { float q = ink.Qi[e] * (kg / idry); ink.Qi[e] -= q; target.Qi[e] += q; }
             var mk = new Mark { Content = content, Depth = 1, Written = true };
             target.Marks ??= new List<Mark>(); target.Marks.Add(mk);
             return mk;

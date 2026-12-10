@@ -123,9 +123,23 @@ public static class WorldTests
             if (k == null) return; if (w.B.Species >= 0) k = Species.All[w.B.Species].Name + k;
             lock (chose) { chose.TryGetValue(k, out var n); chose[k] = n + 1; }
         };
+        // 走了多远：每片记各人离本群开局址的距离（米）取年内最大；群心逐年挪多远
+        var farYr = new System.Collections.Generic.Dictionary<int, float>(); var lastC = new System.Collections.Generic.Dictionary<int, (float x, float y)>();
+        foreach (var g in wd.H.Years.Last().Groups) lastC[g.Item1] = (g.Item3, g.Item4);
+        wd.OnSlice += (w, now) => { foreach (var b in w.People) { int g = w.GroupOf(b.Id); if (g < 0 || g >= w.Sites.Count) continue; var (sx, sy) = w.Sites[g]; float d = MathF.Sqrt((b.X - sx - 0.5f) * (b.X - sx - 0.5f) + (b.Y - sy - 0.5f) * (b.Y - sy - 0.5f)) * WorldField.CellMeters; farYr.TryGetValue(b.Id, out var f0); if (d > f0) farYr[b.Id] = d; } };
+        if (Arg(args, "nan", "0") == "1") wd.OnSlice += (w, now) => { if (w.Slices % 30 != 0) return;
+            double lq = w.L.QiTotal(), bq = w.Bs.Qi(), fq = 0, uq = 0, tq = 0; for (int e = 0; e < 5; e++) { foreach (var v in w.W.Field[e]) fq += v; foreach (var v in w.W.Under[e]) uq += v; } foreach (var t2 in w.W.Matter.All) for (int e = 0; e < 5; e++) tq += t2.Qi[e];
+            if (!double.IsNaN(lq + bq + fq + uq + tq)) return;
+            Console.WriteLine($"NaN 月{w.W.Tick} {now / 3600:F0}h: 草木{lq} 身{bq} 地上{fq} 地下{uq} 物{tq}");
+            foreach (var b in w.Bs.All) if (float.IsNaN(b.AllQi)) { Console.WriteLine($"  身{b.Id} 种{b.Species} 活{b.Alive} 质{b.Mass} 因{b.Cause} Qi{b.Qi} 炼{b.Tempered} 丹{b.Dantian} 核{b.Core} 穴{string.Join(",", b.XueFill)}"); break; }
+            foreach (var t2 in w.W.Matter.All) if (t2.Qi.Any(float.IsNaN)) { Console.WriteLine($"  物{t2.Id} {t2.At} 质{t2.Mass} 干{t2.Dry} 温{t2.Temp} 烧{t2.Burning} C=" + string.Join(",", t2.C)); break; }
+            for (int e = 0; e < 5; e++) for (int i = 0; i < w.W.Field[e].Length; i++) if (float.IsNaN(w.W.Field[e][i]) || float.IsNaN(w.W.Under[e][i])) { Console.WriteLine($"  格{i} 行{e} 上{w.W.Field[e][i]} 下{w.W.Under[e][i]} 细格{w.W.Shape.Get(i) != null}"); e = 5; break; }
+            Environment.Exit(2); };
         wd.Run(years * 12, w =>
         {
             var s = w.H.Years.Last();
+            if (farYr.Count > 0) { var fl = farYr.Values.OrderBy(v => v).ToList(); Console.WriteLine($"  离址最远 中位{fl[fl.Count / 2]:F0} m 最大{fl.Last():F0} m（{fl.Count} 人）"); } farYr.Clear();
+            Console.WriteLine("  群心挪 " + string.Join(" ", s.Groups.Select(g => { lastC.TryGetValue(g.Item1, out var c0); float d = c0 == default ? 0 : MathF.Sqrt((g.Item3 - c0.x) * (g.Item3 - c0.x) + (g.Item4 - c0.y) * (g.Item4 - c0.y)) * WorldField.CellMeters; lastC[g.Item1] = (g.Item3, g.Item4); return $"群{g.Item1}:{g.Item2}人 {d:F0}m"; })));
             var dd = w.Bs.All.Where(b => b.Species == Species.Deer && !b.Alive && !deadDeer.Contains(b.Id)).ToList(); foreach (var b in dd) deadDeer.Add(b.Id);
             Console.WriteLine($"  鹿活{w.Bs.All.Count(b => b.Alive && b.Species == Species.Deer)} 本年鹿死[{string.Join(",", dd.GroupBy(b => b.Cause ?? "-").Select(g => g.Key + g.Count()))}] 人吃蛋白{proYr:F0}kg 捉兔{Xianxia.Act.Work.Caught[Species.Rabbit]} 捉鱼{Xianxia.Act.Work.Caught[Species.Fish]} 扔{Xianxia.Act.Work.Throws}中{Xianxia.Act.Work.ThrowHits} 人死因[{string.Join(",", w.H.Events.Where(e => e.Kind == "死" && e.Tick > w.W.Tick - 12).GroupBy(e => e.Text).Select(g => g.Key + g.Count()))}]"); proYr = 0;
             lock (chose) { Console.WriteLine("  选 " + string.Join(" ", chose.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + ":" + kv.Value))); chose.Clear(); }
@@ -147,15 +161,34 @@ public static class WorldTests
             return 0;
         }
         int seed = int.Parse(Arg(args, "seed", "1")), years = int.Parse(Arg(args, "years", "30"));
+        if (Arg(args, "cache", "0") == "1")
+        {   // 开天存档：生成、写、读各多久，文件多大
+            var p = $"/tmp/xx_cache_{seed}.bin"; System.IO.File.Delete(p);
+            var s0 = System.Diagnostics.Stopwatch.StartNew(); var w0 = new WorldField { Seed = seed }; w0.Init(p); double gen = s0.Elapsed.TotalSeconds;
+            s0.Restart(); var w1 = new WorldField { Seed = seed }; w1.Init(p);
+            Console.WriteLine($"开天 {WorldField.GW}×{WorldField.GH}：生成+写 {gen:F1}s，读 {s0.Elapsed.TotalSeconds:F1}s（读成{w1.LoadedFromCache}），文件 {new System.IO.FileInfo(p).Length / 1e6:F1} MB");
+            return 0;
+        }
         var gp = new GenesisParams { Groups = 0 };
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var wd = World.Genesis(seed, gp); var L = wd.L;
         string Line() => string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L.Sum(s):F0}/{L.Ed[s].Sum():F0}"))
             + " " + string.Join(" ", new[] { Species.Deer, Species.Wolf, Species.Bear }.Select(s => $"{Species.All[s].Name}{wd.Bs.All.Count(b => b.Alive && b.Species == s)}")) + $" 枯{L.Lit.Sum():F0}";
-        Console.WriteLine($"开局后 {Line()}");
+        Console.WriteLine($"开局后 {Line()} 开局耗时 {sw.Elapsed.TotalSeconds:F0}s");
+        { var Wt = wd.W.Water; int n = WorldField.GW * WorldField.GH; var land = Enumerable.Range(0, n).Where(i => wd.W.Terrain.Height[i] >= 0).ToList();
+          var sorted = land.Select(i => Wt.Surf[i]).OrderByDescending(v => v).ToList();
+          Console.WriteLine($"水：陆{land.Count} 格 水边(≥{Xianxia.Body.BodyRules.RiverM3}m³){land.Count(i => Wt.Surf[i] >= Xianxia.Body.BodyRules.RiverM3)} 深>0.5m {land.Count(i => L.Wet(i))} 湖格{land.Count(i => wd.W.Terrain.Lake[i] > 0)} 填洼>0.5m {land.Count(i => Wt.Fill[i] - wd.W.Terrain.Height[i] > 0.5f)} 最多积水 {string.Join(",", sorted.Take(5).Select(v => v.ToString("F1")))} m³ 第100 {sorted.ElementAtOrDefault(100):F1} 月流量最大 {land.Max(i => Wt.Flow[i]):F0} m³");
+          double rain = land.Sum(i => (double)Enumerable.Range(1, 12).Sum(m => wd.W.Climate.Rain(i, m))) / land.Count;
+          int mx = land.OrderByDescending(i => Wt.Flow[i]).First(); var up = new int[n]; foreach (int i in Wt.Order) { up[i]++; if (Wt.Down[i] >= 0) up[Wt.Down[i]] += up[i]; }
+          Console.WriteLine($"   陆上年雨 {rain:F0} mm；流量最大格 {mx % WorldField.GW},{mx / WorldField.GW} 集水 {up[mx]} 格 = {up[mx] * 1e-4:F2} km²；集水 >1 km² 的格 {land.Count(i => up[i] > 10000)}，>10 km² {land.Count(i => up[i] > 100000)}；河最深 {land.Max(i => Wt.ChanDepth(i)):F2} m 最宽 {land.Max(i => Wt.ChanWidth(i)):F2} m 河深>0.3 m 的格 {land.Count(i => Wt.ChanDepth(i) > 0.3f)}；月均温 {land.Average(i => wd.W.Climate.Temp(i, 7)):F0}/{land.Average(i => wd.W.Climate.Temp(i, 1)):F0}"); }
         for (int y = 1; y <= years; y++)
         {
-            for (int k = 0; k < 12; k++) { wd.Month(); if (y <= 2 && k % 3 == 2) Console.WriteLine($"  月{wd.W.Month} {Line()}"); }
+            for (int k = 0; k < 12; k++) { wd.Month(); if (y <= 2 && k % 3 == 2) Console.WriteLine($"  月{wd.W.Month} {Line()}");
+                if (Arg(args, "nan", "0") == "1") { double lq = wd.L.QiTotal(), bq = wd.Bs.Qi(), fq = 0, uq = 0, tq = 0; for (int e = 0; e < 5; e++) { foreach (var v in wd.W.Field[e]) fq += v; foreach (var v in wd.W.Under[e]) uq += v; } foreach (var t in wd.W.Matter.All) for (int e = 0; e < 5; e++) tq += t.Qi[e];
+                  if (double.IsNaN(lq + bq + fq + uq + tq)) { Console.WriteLine($"NaN 年{y}月{k}: 草木{lq} 身{bq} 地上{fq} 地下{uq} 物{tq}");
+                    foreach (var b in wd.Bs.All) if (float.IsNaN(b.Mass) || double.IsNaN(b.AllQi)) { Console.WriteLine($"  身{b.Id} 种{b.Species} 活{b.Alive} 质{b.Mass} 因{b.Cause} Tc{b.Tc}"); break; }
+                    foreach (var t in wd.W.Matter.All) if (t.Qi.Any(float.IsNaN)) { Console.WriteLine($"  物{t.Id} 质{t.Mass} 干{t.Dry} " + string.Join(",", t.C)); break; }
+                    return 1; } } }
             Console.WriteLine($"年{y} {Line()} {sw.Elapsed.TotalSeconds:F0}s");
             { var dd = wd.Bs.All.Where(b => b.Species == Species.Deer).ToList(); var al = dd.Where(b => b.Alive).ToList();
               Console.WriteLine($"   鹿 共{dd.Count} 活{al.Count} " + (al.Count > 0 ? $"龄{al.Average(b => b.Age):F1} 重{al.Average(b => b.Mass):F0} 储{al.Average(b => b.Reserve):F1} 亏{al.Average(b => b.Deficit):F1} 吃{al.Average(b => b.Eaten):F1} 需{al.Average(b => Xianxia.Body.BodyRules.Need(b)):F1} 母{al.Count(b => b.Female)} " : "") + "死因 " + string.Join(",", dd.Where(b => !b.Alive).GroupBy(b => b.Cause).Select(g => $"{g.Key}{g.Count()}")));

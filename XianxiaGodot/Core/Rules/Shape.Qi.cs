@@ -31,7 +31,9 @@ namespace Xianxia.Rules
             return p.Q[e][LocalOf(fx, fy)] / AirCap;
         }
 
-        static float Move(float p1, float c1, float p2, float c2, float k) => c1 <= 0 || c2 <= 0 ? 0 : k * (p1 - p2) * c1 * c2 / (c1 + c2);
+        // 两边按「量 / 容量」拉平：k·(Q1/c1 − Q2/c2)·c1c2/(c1+c2) = k·(Q1·c2 − Q2·c1)/(c1 + c2)；写成后式不除以容量 →
+        //   东西烂到只剩一点（容量 ~1e-40）时，原式 Q/c 溢成 ∞、再乘 0 成 NaN，灵气账从此 NaN（4a 第 9 年）
+        static float MoveQ(float q1, float c1, float q2, float c2, float k) => c1 <= 0 || c2 <= 0 ? 0 : (float)(k * ((double)q1 * c2 - (double)q2 * c1) / ((double)c1 + c2));
 
         // 从大格边上走得到的细格（透过率 ≥ 0.5 的连通块）
         bool[] EdgeReach(Patch p)
@@ -153,12 +155,12 @@ namespace Xianxia.Rules
                 foreach (var (pi, k, t, ct) in tq)
                 {
                     var p = ps[pi]; var q = p.Q[e];
-                    float mv = Move(t.Qi[e] / ct, ct, q[k] / AirCap, AirCap, ThingAirK);
+                    float mv = MoveQ(t.Qi[e], ct, q[k], AirCap, ThingAirK);
                     t.Qi[e] -= mv; q[k] += mv; f[p.Big] += mv;
                 }
                 foreach (var (ta, ca, tb, cb, k2) in cp)
                 {
-                    float m2 = Move(ta.Qi[e] / ca, ca, tb.Qi[e] / cb, cb, k2);
+                    float m2 = MoveQ(ta.Qi[e], ca, tb.Qi[e], cb, k2);
                     ta.Qi[e] -= m2; tb.Qi[e] += m2;
                 }
             }

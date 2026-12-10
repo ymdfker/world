@@ -105,7 +105,7 @@ namespace Xianxia.Act
                             {
                                 b.Queue.Start = c.Now; WalkPart(c, b, a, can); used += can;
                                 b.Queue.Drop(i + 1); b.Fatigue = Math.Max(b.Fatigue, Stamina.Stuck);
-                                b.Queue.Front(new Act { Verb = Verb.Wait, Sec = Stamina.RestFor(b.Fatigue) });
+                                b.Queue.Front(new Act { Verb = Verb.Wait, Sec = Stamina.RestFor(b, b.Fatigue) });
                                 return used;
                             }
                         }
@@ -220,7 +220,7 @@ namespace Xianxia.Act
                 if (did < a.Sec)
                 {
                     b.Queue.Drop(i + 1);   // 中断的这件剩下的作废
-                    if (can <= did) { b.Fatigue = Math.Max(b.Fatigue, Stamina.Stuck); b.Queue.Front(new Act { Verb = Verb.Wait, Sec = Stamina.RestFor(b.Fatigue) }); }
+                    if (can <= did) { b.Fatigue = Math.Max(b.Fatigue, Stamina.Stuck); b.Queue.Front(new Act { Verb = Verb.Wait, Sec = Stamina.RestFor(b, b.Fatigue) }); }
                     return used;
                 }
             }

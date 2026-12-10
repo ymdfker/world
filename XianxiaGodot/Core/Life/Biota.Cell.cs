@@ -34,7 +34,7 @@ namespace Xianxia.Life
                 L *= 1 - fs;
                 float R = Maint(sp, s, i, M, T) * (tf * wf > 0 ? 1 : Dormant);
                 a.Fixed += P; Prod[i] += P;
-                float tw = Math.Min(W.Ground[i], P * Transp / 1000f); W.Ground[i] -= tw; a.Sea += tw;
+                float g0 = W.Ground[i], tw = Math.Min(g0, P * Transp / 1000f); W.Ground[i] = g0 - tw; a.Sea += (double)g0 - W.Ground[i];   // 按实际写回值记海（float 舍入也守恒，同 Water.Step）
                 Budget(s, i, P, R, m, a);
                 if (T > 0) Cold[s][i] += SelK * (TempFit(sp, T, c + 1) - TempFit(sp, T, c - 1));
             }
@@ -123,7 +123,7 @@ namespace Xianxia.Life
             var sp = Sp[s]; float net = E - R;
             if (net >= 0)
             {
-                float g = Math.Min(net * (sp.Plant ? PlantGrowEff : GrowEff), Nut[i] / NutK);
+                float g = Math.Max(0, Math.Min(net * (sp.Plant ? PlantGrowEff : GrowEff), Nut[i] / NutK));   // 养分扣到 0 时 float 舍入可成 −1e-9：不许负长（原式让种子量成负、灵气按负总量分成 −1，第 9 年 NaN）
                 a.Resp += E - g; Nut[i] -= NutK * g;
                 if (sp.Repro > 0 && sp.InSeason(m)) { Ed[s][i] += g * sp.Repro; Mass[s][i] += g * (1 - sp.Repro); Grew(s, i, g * (1 - sp.Repro)); } else { Mass[s][i] += g; Grew(s, i, g); }
                 Mutate(s, i, g);
@@ -131,7 +131,7 @@ namespace Xianxia.Life
             else
             {
                 float burn = Math.Min(-net, Mass[s][i]), tot = Mass[s][i] + Ed[s][i];
-                float q = tot > 0 ? Qi[s][i] * burn / tot : 0; Qi[s][i] -= q; _f.AddQi(sp.Elem, i, q);
+                float q = tot > 0 ? Qi[s][i] * (burn / tot) : 0; Qi[s][i] -= q; _f.AddQi(sp.Elem, i, q);
                 Shrink(s, i, burn); Mass[s][i] -= burn; Nut[i] += NutK * burn; a.Resp += E + burn;
             }
         }
@@ -149,7 +149,7 @@ namespace Xianxia.Life
         void Kill(int s, int i, float d)
         {
             float tot = Mass[s][i] + Ed[s][i]; d = Math.Min(d, Mass[s][i]); if (d <= 0) return;
-            float q = Qi[s][i] * d / tot; Qi[s][i] -= q; LitQi[Sp[s].Elem][i] += q;
+            float q = Qi[s][i] * (d / tot); Qi[s][i] -= q; LitQi[Sp[s].Elem][i] += q;
             Shrink(s, i, d); Mass[s][i] -= d; Lit[i] += d; if (Sp[s].Plant && Sp[s].Height >= 2) WoodLit[i] += d;
             if (Mass[s][i] < 1e-4f && Ed[s][i] <= 0) { Lit[i] += Mass[s][i]; LitQi[Sp[s].Elem][i] += Qi[s][i]; Mass[s][i] = 0; Qi[s][i] = 0; Reach[s][i] = 0; }
         }
@@ -175,7 +175,7 @@ namespace Xianxia.Life
             var sp = Sp[p]; float tot = Mass[p][i] + Ed[p][i];
             float fe = Math.Min(kg, Ed[p][i]), fm = Math.Min(Math.Max(0, kg - fe), sp.Plant ? Math.Min(Reach[p][i], Mass[p][i]) : Mass[p][i]);
             float took = fe + fm; if (took <= 0 || tot <= 0) return 0;
-            float q = Qi[p][i] * took / tot; Qi[p][i] -= q; qi[sp.Elem] += q;
+            float q = Qi[p][i] * (took / tot); Qi[p][i] -= q; qi[sp.Elem] += q;
             Ed[p][i] -= fe; Mass[p][i] -= fm; if (sp.Plant) Reach[p][i] = Math.Max(0, Reach[p][i] - fm);
             float E = Math.Min(took, fe * eater.EnergyOf(sp, true) + fm * eater.EnergyOf(sp, false));
             Lit[i] += took - E; Nut[i] += NutK * E;
@@ -214,7 +214,7 @@ namespace Xianxia.Life
             {
                 float e = Ed[p][i]; if (e <= 0) continue;
                 var sp = Sp[p]; float take = e * kg / tot, all = Mass[p][i] + e;
-                float qq = all > 0 ? Qi[p][i] * take / all : 0; Qi[p][i] -= qq; q[sp.Elem] += qq;
+                float qq = all > 0 ? Qi[p][i] * (take / all) : 0; Qi[p][i] -= qq; q[sp.Elem] += qq;
                 Ed[p][i] -= take;
                 fi += take * sp.EdFiber; pr += take * sp.EdProtein; su += take * (1 - sp.EdFiber - sp.EdProtein);
                 wa += take * (p == Species.Grain ? GrainWater : sp.WaterRatio);

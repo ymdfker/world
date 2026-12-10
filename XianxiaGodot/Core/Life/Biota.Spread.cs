@@ -50,7 +50,7 @@ namespace Xianxia.Life
             Layer M = Mass[s], E = Ed[s], Q = Qi[s], C = Cold[s], G = Grow[s], Z = Size[s];
             // 四邻权重之和、随量带走的灵气：用到时现算（不另开整张缓冲）
             float SumW(int i, int x, int y) { float sw = 0; if (x > 0) sw += _wg[i - 1]; if (x < W - 1) sw += _wg[i + 1]; if (y > 0) sw += _wg[i - W]; if (y < H - 1) sw += _wg[i + W]; return sw; }
-            float QOut(int i, float g) { float tot = M[i] + E[i]; return tot > 0 ? Q[i] * g / tot : 0; }
+            float QOut(int i, float g) { float tot = M[i] + E[i]; return tot > 0 ? Q[i] * Math.Min(1, g / tot) : 0; }
             Par.For(0, H, y =>
             {
                 for (int x = 0; x < W; x++)

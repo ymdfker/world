@@ -31,6 +31,20 @@ namespace Xianxia.Rules
         }
 
         public float GroundCap(int i) => Porosity * _t.Soil[i] * Area;
+
+        // 河道（由本月流量推出，不进水账：是正流过的水）：流量 Q = Flow / 一月秒数；
+        //   河宽 w = 4·Q^0.5（下游水力几何，Leopold & Maddock 1953：指数 ≈0.5，系数文献 3–7 取 4）；
+        //   水深按 Manning：Q = w·d^{5/3}·S^{1/2}/n，n = 0.035（天然清洁河道 0.03–0.04，Chow 1959），坡度至少 1e-4
+        public const float WidthK = 4f, ManningN = 0.035f, MinSlope = 1e-4f, SecPerMonth = 2.592e6f;
+        public float ChanQ(int i) => Flow[i] / SecPerMonth;
+        public float ChanWidth(int i) { float q = ChanQ(i); return q <= 0 ? 0 : WidthK * MathF.Sqrt(q); }
+        public float ChanDepth(int i)
+        {
+            float q = ChanQ(i), w = ChanWidth(i); if (q <= 0 || w <= 0) return 0;
+            return MathF.Pow(ManningN * q / (w * MathF.Sqrt(Math.Max(MinSlope, _t.Slope[i]))), 0.6f);
+        }
+        // 格里平均水深：积水（湖、洼）按面积摊开；河道按河宽占格宽的份额摊开
+        public float MeanDepth(int i) => Math.Max(Surf[i] / Area, ChanDepth(i) * Math.Min(1, ChanWidth(i) / WorldField.CellMeters));
         public double TotalVolume() { double s = Sea; for (int i = 0; i < Surf.Length; i++) s += (double)Surf[i] + Ground[i]; return s; }
 
         // priority-flood：从海出发，得到填洼高度和下游（自带二叉小顶堆：Unity 的 .NET Standard 2.1 没有 PriorityQueue）

@@ -55,7 +55,7 @@ namespace Xianxia.Act
             double t = -Math.Log(1 - rng.NextDouble()) / rate;
             if (t > sec) return sec;
             float dry = sp.Adult * sp.DryFrac; if (L.Mass[a.Prey][i] < dry || w.Matter == null) return sec;
-            float tot = L.Mass[a.Prey][i] + L.Ed[a.Prey][i], q = tot > 0 ? L.Qi[a.Prey][i] * dry / tot : 0;
+            float tot = L.Mass[a.Prey][i] + L.Ed[a.Prey][i], q = tot > 0 ? L.Qi[a.Prey][i] * (dry / tot) : 0;
             L.Mass[a.Prey][i] -= dry; L.Qi[a.Prey][i] -= q;
             float water = sp.Adult - dry;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);

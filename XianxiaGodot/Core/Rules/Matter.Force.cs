@@ -34,7 +34,7 @@ namespace Xianxia.Rules
             Fade(t, 2 * kg / dry);
             var chip = t.CopyState(); chip.Block = 0; chip.Burning = false;
             for (int k = 1; k < Comps.N; k++) { float d = t.C[k] * kg / dry; t.C[k] -= d; chip.C[k] += d; }
-            for (int e = 0; e < 5; e++) { float q = t.Qi[e] * kg / dry; t.Qi[e] -= q; chip.Qi[e] += q; }
+            for (int e = 0; e < 5; e++) { float q = t.Qi[e] * (kg / dry); t.Qi[e] -= q; chip.Qi[e] += q; }
             Add(chip);
         }
 

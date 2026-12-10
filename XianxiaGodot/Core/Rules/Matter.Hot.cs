@@ -76,7 +76,7 @@ namespace Xianxia.Rules
                         }
                         // 烧掉的质量带着按干料分到的灵气散回天地
                         if (dry0 > 0) Fade(t, 2 * gone / dry0);
-                        if (dry0 > 0) for (int e = 0; e < 5; e++) { float qq = t.Qi[e] * gone / dry0; t.Qi[e] -= qq; ReleaseQi(t.Fx, t.Fy, e, qq); }
+                        if (dry0 > 0) for (int e = 0; e < 5; e++) { float qq = t.Qi[e] * (gone / dry0); t.Qi[e] -= qq; ReleaseQi(t.Fx, t.Fy, e, qq); }
                         Released += q;
                         Spread(t, q, cells);
                     }
@@ -165,7 +165,7 @@ namespace Xianxia.Rules
             float h = dm * Comps.Cp[(int)Comp.Metal];
             ore.C[(int)Comp.Metal] -= dm; ToAir += h * ore.Temp;           // 离开矿石
             ToAir -= h * metal.Temp; metal.C[(int)Comp.Metal] += dm;       // 进入金属
-            for (int e = 0; e < 5; e++) { float qq = ore.Qi[e] * dm / dry0; ore.Qi[e] -= qq; metal.Qi[e] += qq; }
+            for (int e = 0; e < 5; e++) { float qq = ore.Qi[e] * (dm / dry0); ore.Qi[e] -= qq; metal.Qi[e] += qq; }
         }
 
         // 熔化的金属流到最低的相邻细格

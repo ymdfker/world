@@ -6,7 +6,7 @@ using Xianxia.Rules;
 
 namespace Xianxia.Body
 {
-    public struct Env { public bool On, Water; public float Ta, Wind, Rclo, Fire; }   // 气温 °C、风 m/s、衣热阻 m²K/W、受火 W；脚下能喝
+    public struct Env { public bool On, Water; public float Ta, Wind, Rclo, Fire, Fur; }   // Fur > 0：大兽算体温（毛皮热阻）   // 气温 °C、风 m/s、衣热阻 m²K/W、受火 W；脚下能喝
 
     public static partial class BodyRules
     {
@@ -55,7 +55,7 @@ namespace Xianxia.Body
         {
             if (ix == null) return EnvOf(b, w);
             var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
-            if (!e.On) return e;
+            if (!e.On) return BeastEnv(b, w);
             int big = b.Cell, mo = w.Month;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
             int room = w.Shape != null ? w.Shape.RoomAt(fx, fy) : 0;
@@ -68,10 +68,22 @@ namespace Xianxia.Body
             e.Water = w.Water != null && w.Water.Surf[big] >= RiverM3;
             return e;
         }
+        // 大兽：只要气温、风、毛皮（夏毛 5–9 月：白尾鹿 5–6 月换夏毛、9 月换冬毛）；意志看的 On 仍为假（不穿衣、不烤火）
+        public static Env BeastEnv(Body b, WorldField w)
+        {
+            var e = new Env();
+            if (!b.Alive || b.Species < 0 || w?.Climate == null) return e;
+            var sp = Xianxia.Life.Species.All[b.Species]; if (sp.FurW <= 0) return e;
+            int big = b.Cell, mo = w.Month;
+            e.Ta = w.Climate.Temp(big, mo, w.Anomaly != null ? w.Anomaly[big] : 0);
+            e.Wind = WindBase * w.Climate.WindSpeed(big, mo);
+            e.Fur = mo >= 5 && mo <= 9 ? sp.FurS : sp.FurW;
+            return e;
+        }
         public static Env EnvOf(Body b, WorldField w)
         {
             var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
-            if (!e.On) return e;
+            if (!e.On) return BeastEnv(b, w);
             int big = b.Cell, mo = w.Month;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
             int room = w.Shape != null ? w.Shape.RoomAt(fx, fy) : 0;
@@ -102,9 +114,16 @@ namespace Xianxia.Body
         // 推进 dt 秒；P = 机械功率 W（做功热 = P·(1/η − 1)，即 75 %）
         public static void Physio(Body b, float P, double dt)
         {
-            if (b.Species >= 0 && b.Alive && b.Bleed > 0 && dt > 0)
-            {   // 动物不算体温、失水（另有物种代谢），出血与失血致死同人（4a：被打的兽才会死）
-                for (double left = dt; left > 0 && b.Doom == null && b.Bleed > 0; left -= Step) { BleedFor(b, (float)Math.Min(Step, left)); if (b.Bled >= BleedDie * BloodVol(b)) b.Doom = "bleed"; }
+            if (b.Species >= 0)
+            {   // 大兽：出血同人；体温同人的式子（基础代谢按 Kleiber、毛皮代衣、出汗/喘按物种上限），不算失水与发抖耗能（兽的吃喝走物种代谢，见边界）
+                if (!b.Alive || dt <= 0) return;
+                for (double left = dt; left > 0 && b.Doom == null; left -= Step)
+                {
+                    float h = (float)Math.Min(Step, left);
+                    BleedFor(b, h); if (b.Bled >= BleedDie * BloodVol(b)) { b.Doom = "bleed"; break; }
+                    if (b.Env.Fur <= 0) { if (b.Bleed <= 0) break; continue; }
+                    BeastHeat(b, P, h);
+                }
                 return;
             }
             if (!b.Env.On || !b.Alive || b.Species >= 0 || dt <= 0) return;
@@ -129,6 +148,20 @@ namespace Xianxia.Body
                 else if (b.Tc >= HeatDeath) b.Doom = "heat";
                 else if (b.Bled >= BleedDie * BloodVol(b)) b.Doom = "bleed";
             }
+        }
+        public const float KleiberW = 3.39f;   // 基础代谢 70 kcal/天 · M^0.75 = 3.39 W · M^0.75（Kleiber 1961）
+        static void BeastHeat(Body b, float P, float h)
+        {
+            var e = b.Env; var sp = Xianxia.Life.Species.All[b.Species];
+            float M = b.Mass, C = BodyCp * M, basal = KleiberW * MathF.Pow(M, 0.75f), A = Area(M);
+            float G = A / (Rtissue + e.Fur + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));
+            float work = P * (1 / Xianxia.Act.Stamina.Eta - 1);
+            float shiv = basal * Math.Clamp(3 * (36.8f - b.Tc), 0, ShiverMax);
+            float evap = Math.Clamp(SweatPerDeg / SweatMax * (b.Tc - 37), 0, 1) * sp.Evap * A / 3600;   // 同人：每高 1 °C 开到上限的 1/3
+            float qin = basal + work + shiv - evap * Latent;
+            float teq = e.Ta + qin / G; b.Tc = teq + (b.Tc - teq) * MathF.Exp(-G * h / C);
+            if (b.Tc >= HeatDeath) b.Doom = "heat";
+            else if (b.Tc <= ColdDeath) b.Doom = "cold";
         }
         static void BleedFor(Body b, float h)
         {
@@ -193,7 +226,7 @@ namespace Xianxia.Body
             else
             {
                 if (w?.Water == null || w.Water.Surf[b.Cell] < RiverM3) return 0;
-                take = Math.Min(kg, w.Water.Surf[b.Cell] * 1000); w.Water.Surf[b.Cell] -= take / 1000;
+                take = Math.Min(kg, w.Water.Surf[b.Cell] * 1000); float s0 = w.Water.Surf[b.Cell]; w.Water.Surf[b.Cell] = s0 - take / 1000; w.Water.Sea += ((double)s0 - w.Water.Surf[b.Cell]) - take / 1000.0;   // float 舍入的差记海
             }
             b.Drank += take; Hydrate(b, take, w);
             return take;

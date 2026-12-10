@@ -18,7 +18,10 @@ public static class T
     public static int Main(string[] args)
     {
         if (System.Array.IndexOf(args, "big") >= 0) Xianxia.Rules.WorldField.Configure(1000, 1000); else Xianxia.Rules.WorldField.Configure(200, 120);
-        args = System.Array.FindAll(args, a => a != "big");
+        // map=宽x高（格）：history/eco 默认大图 1000×600（10×6 km：同一生成器、同一种子，比 200×120 放大 5 倍）；map=200x120 跑旧小图
+        string map = System.Array.Find(args, a => a.StartsWith("map="))?.Substring(4) ?? (args.Length > 0 && (args[0] == "history" || args[0] == "eco") ? "1000x600" : null);
+        if (map != null) { var wh = map.Split('x'); Xianxia.Rules.WorldField.Configure(int.Parse(wh[0]), int.Parse(wh[1])); }
+        args = System.Array.FindAll(args, a => a != "big" && !a.StartsWith("map="));
         if (args.Length > 0 && args[0] == "history") return WorldTests.History(args);
         if (args.Length > 0 && args[0] == "eco") return WorldTests.Eco(args);   // 生态空跑（无人，含大兽）：eco seed=N years=Y   // 无头跑历史：history seed=N years=Y [out=路径]
         foreach (var t in typeof(T).Assembly.GetTypes())
