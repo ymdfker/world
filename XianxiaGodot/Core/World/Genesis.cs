@@ -18,7 +18,7 @@ namespace Xianxia.Worlds
         public int PlantYears = 3, BeastYears = 2;       // 先空跑草木，再连大兽空跑
         public int Deer = 30, Wolves = 6, Bears = 2;
         public int StartMonth = 8;                       // 放人的月份（秋收前后）
-        public int WaterR = 3, FoodR = 5, Apart = 45;    // 有水的半径、算吃的半径（格）；群间至少相隔（格）
+        public int WaterR = 10, FoodR = 5, Apart = 20;    // 有水的半径、算吃的半径（格）；群间至少相隔（格）（开局布置，不是世界规则：植被蒸腾改按实测后 8 月河少了，原 3 格 / 45 格只放得下一群；改 100 m 内有水、群隔 200 m）
         public float MinColdest = -5;                    // 最冷月均温下限 °C
         public static readonly GenesisParams Default = new GenesisParams();
     }
@@ -40,7 +40,7 @@ namespace Xianxia.Worlds
             while (w.Month != gp.StartMonth) wd.Month();
             wd.PickSites(gp);
             wd.T0 = w.Tick;
-            for (int g = 0; g < wd.Sites.Count; g++) wd.SpawnGroup(g, gp);
+            for (int g = 0; g < Math.Min(wd.Sites.Count, gp.Groups); g++) wd.SpawnGroup(g, gp);
             wd.Ledger0 = wd.Ledgers();
             wd.Snapshot();
             return wd;
@@ -84,7 +84,7 @@ namespace Xianxia.Worlds
             for (int y = y0 - r; y <= y0 + r; y++) for (int x = x0 - r; x <= x0 + r; x++)
                 {
                     if (!WorldField.InMap(x, y)) continue; int j = WorldField.Idx(x, y);
-                    foreach (int p in Biota.Picked) s += L.Ed[p][j] + Species.All[p].EdibleFrac * L.Mass[p][j];
+                    foreach (int p in Biota.Picked) s += L.Avail(p, j);
                 }
             return s;
         }
@@ -155,10 +155,14 @@ namespace Xianxia.Worlds
                 }
                 if (youngest < 2) mo.LactUntil = t + 1;
             }
-            // 群内彼此记得：位置、年纪、性别、身量、爹娘（开局记忆，同祖传做法）
+            // 群内彼此记得：位置、年纪、性别、身量、爹娘；还记得营地近旁哪里有水（住在这儿的人都知道，同祖传做法，是开局记忆）
+            var (gx, gy) = Sites[g]; var water = new List<int>();
+            for (int y = gy - gp.WaterR; y <= gy + gp.WaterR; y++) for (int x = gx - gp.WaterR; x <= gx + gp.WaterR; x++)
+                    if (WorldField.InMap(x, y) && W.Water.Surf[WorldField.Idx(x, y)] >= BodyRules.RiverM3) water.Add(WorldField.Idx(x, y));
             foreach (var me in mem)
             {
                 var m = Ms.Of(me);
+                foreach (int i in water) { float cx = (i % WorldField.GW + 0.5f) * WorldField.CellMeters, cy = (i / WorldField.GW + 0.5f) * WorldField.CellMeters; m.Note(new Fact { Of = Subject.Cell, Id = i, Prop = "Water", Value = true, Tick = t, X = cx, Y = cy, Clarity = 20 }, t); }
                 foreach (var o in mem)
                 {
                     float x = BodyRules.Mx(o), y = BodyRules.My(o);

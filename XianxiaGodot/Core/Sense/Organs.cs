@@ -25,7 +25,7 @@ namespace Xianxia.Sense
         public static Grade GradeOf(float c) => c >= WhoAt ? Grade.Who : c >= KindAt ? Grade.Kind : c >= 1 ? Grade.Something : Grade.None;
 
         // 修士五感随肉身灵气浓度变强（对数，与吸力同形）
-        public static float Gain(Body b) => (1 + 0.5f * MathF.Log2(1 + b.Rho / BodyRules.Rho1)) * (1 - 0.5f * b.Sleepy);   // 困则迟钝
+        public static float Gain(Body b) => (1 + 0.5f * MathF.Log2(1 + b.Rho / BodyRules.Rho1)) * (1 - 0.5f * Math.Min(1, b.Sleepy));   // 困则迟钝
         public static float Eye(Body b) => b.Asleep ? 0 : Acuity * b.EyeK * Gain(b);
         public static float Ear(Body b) => EarFloor - 20 * MathF.Log10(Math.Max(1e-3f, b.EarK * Gain(b))) + (b.Asleep ? SleepEar : 0);
         public static float Nose(Body b) => b.NoseK * Gain(b) * (b.Asleep ? SleepNose : 1);

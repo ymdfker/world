@@ -33,13 +33,23 @@ public static class WorldTests
                 var idle = ad.FirstOrDefault(b => b.Queue.Count == 0 && w.W.Matter.All.Where(t => t.At == Where.Body && t.Holder == b.Id).Sum(t => t.Digestible) < 0.1f);
                 if (idle != null) { var ww = w.Ws.Of(idle); var v = Xianxia.Volition.Vital.Of(idle); var pl = Xianxia.Volition.Chain.Plans(ww, Xianxia.Volition.Goal.Eat, 3, 12, w.W.Tick);
                   Console.WriteLine($"     闲人{idle.Id} 实事实{ww.M.With("Ripe").Count(f => f.Value is float r && r > 0)} 样{ww.M.With("Looks").Count} Tc{idle.Tc:F1} 候选{pl.Count}: " + string.Join(" | ", pl.Take(5).Select(x => $"{string.Join(";", x.Acts.Select(a => a.Verb + a.Push.Mode.ToString()))} P{x.P:F2} kg{x.Get.Kg:F2} s{x.Sec:F0} S{Xianxia.Volition.Predict.Score(ww, x, v, ww.MyStock(), w.W.Tick):F3}"))); } };
+            int watch = int.Parse(Arg(args, "watch", "0")); int wsl = 0;
+            if (watch > 0) wd.OnSlice += (w, now) => { var p = w.Bs.Get(watch); if (p == null || !p.Alive || wsl++ % 10 != 0) return; var ww = w.Ws.Of(p); var v = Xianxia.Volition.Vital.Of(p);
+                var ps = new System.Collections.Generic.List<string>();
+                Console.WriteLine($"   看{watch} {now / 3600:F0}h 缺{p.WaterLack:F1} 困{p.Sleepy:F1} 睡{p.Asleep} Tc{p.Tc:F1} 斗{ww.Fighting(now)} 首{p.Queue.Head?.Verb}{p.Queue.Head?.Push.Mode}/{p.Queue.Head?.Sec:F0} 现{ww.Current:F3} 喝" + string.Join(",", Xianxia.Volition.Chain.Drinks(ww, v, w.W.Tick).Select(x => $"{x.Gain:F2}/{x.Sec:F0}"))); };
             for (int k = 0; k < prof; k++)
             {
                 var t1 = System.Diagnostics.Stopwatch.StartNew(); wd.Month();
                 { var sc = new Xianxia.Sense.Scene(wd.W, wd.Bs.All); var me = wd.People.First(); var ps = Xianxia.Sense.Perception.Of(sc, me);
                   Console.WriteLine("  一人感知分布 " + string.Join(" ", ps.GroupBy(x => $"{x.By}/{(x.Trace != null ? "痕" : x.Body ? "身" : x.What?.Of.ToString() ?? "-")}{x.What?.Prop}").OrderByDescending(g => g.Count()).Take(8).Select(g => $"{g.Key}:{g.Count()}"))); }
+                foreach (var d in wd.Bs.All.Where(b => !b.Alive && b.Species < 0 && b.Cause == "thirst").Take(6))
+                {   var mm = wd.Ms.Of(d); var wf = mm.With("Water").Where(f => f.Of == Xianxia.Sense.Subject.Cell && f.Value is bool bb && bb).ToList();
+                    float dmin = wf.Count == 0 ? -1 : wf.Min(f => Xianxia.Volition.Will.Dist(f.X, f.Y, d.X * 10, d.Y * 10));
+                    Console.WriteLine($"   渴死 {d.Id} 龄{d.Age:F0} 水事实{wf.Count} 最近{dmin:F0}m 困{d.Sleepy:F1} 储{d.Reserve:F1} Tc{d.Tc:F1} 队:{string.Join(",", d.Queue.Items.Take(4).Select(a => a.Verb + "" + a.Push.Mode + "/" + a.Sec.ToString("F0")))}"); }
+                Console.WriteLine("  死因 " + string.Join(",", wd.H.Events.Where(e => e.Kind == "死").GroupBy(e => e.Text).Select(g => g.Key + g.Count())) + " 事件 " + string.Join(",", wd.H.Events.GroupBy(e => e.Kind).Select(g => g.Key + g.Count())));
+                { var bb = wd.Bs.All.Where(b => b.Alive && b.Species >= 0).ToList(); if (bb.Count > 0) Console.WriteLine($"  兽{bb.Count} 均事实{bb.Average(b => wd.Ms.Of(b).Count):F0} 草地事实{bb.Average(b => wd.Ms.Of(b).With("Forage").Count()):F0} 样子{bb.Average(b => wd.Ms.Of(b).With("Looks").Count()):F0}"); }
                 int ppl = wd.People.Count(); double facts = wd.People.Average(b => (double)wd.Ms.Of(b).Count);
-                Console.WriteLine($"月{k} {t1.Elapsed.TotalSeconds:F1}s 人{ppl} 身{wd.Bs.All.Count(b => b.Alive)} 物{wd.W.Matter.All.Count} 信号{wd.W.Signals.Count} 均事实{facts:F0} 片{wd.Slices} 感知条{wd.Percepts} 想{wd.Decides} 累计[建{wd.Prof[0]:F1} 感{wd.Prof[1]:F1} 记{wd.Prof[2]:F1} 想{wd.Prof[3]:F1} 钟{wd.Prof[4]:F1} 吃{wd.Prof[5]:F1} 天{wd.Prof[6]:F1} 身{wd.Prof[7]:F1}]");
+                Console.WriteLine($"月{k} {t1.Elapsed.TotalSeconds:F1}s 人{ppl} 身{wd.Bs.All.Count(b => b.Alive)} 物{wd.W.Matter.All.Count} 信号{wd.W.Signals.Count} 均事实{facts:F0} 片{wd.Slices}(斗{wd.FightSlices}) 感知条{wd.Percepts} 想{wd.Decides} 累计[建{wd.Prof[0]:F1} 感{wd.Prof[1]:F1} 记{wd.Prof[2]:F1} 想{wd.Prof[3]:F1} 钟{wd.Prof[4]:F1} 吃{wd.Prof[5]:F1} 天{wd.Prof[6]:F1} 身{wd.Prof[7]:F1}] 想分段[{Xianxia.Volition.Prof.Text()}]");
             }
             return 0;
         }
@@ -55,6 +65,33 @@ public static class WorldTests
         return 0;
     }
 
+    public static int Eco(string[] args)
+    {
+        if (Arg(args, "trace", "-1") is var tr && tr != "-1")
+        {
+            int ci = int.Parse(tr); var w = WorldField.Fresh(int.Parse(Arg(args, "seed", "1"))); var L0 = w.Biota; L0.Populate();
+            for (int k = 0; k < 36; k++) { var cap = w.Water.GroundCap(ci); Console.WriteLine($"t{k} 月{w.Month} T{w.Climate.Temp(ci, w.Month):F0} 湿{(cap > 0 ? w.Water.Ground[ci] / cap : 0):F2} 地光{L0.Ground[ci]:F2} 产{L0.Prod[ci]:F1} 养{L0.Nut[ci]:F1} " + string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L0.Mass[s][ci]:F1}/{L0.Ed[s][ci]:F1}"))); w.Step(); w.Tick++; }
+            return 0;
+        }
+        int seed = int.Parse(Arg(args, "seed", "1")), years = int.Parse(Arg(args, "years", "30"));
+        var gp = new GenesisParams { Groups = 0 };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var wd = World.Genesis(seed, gp); var L = wd.L;
+        string Line() => string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L.Sum(s):F0}/{L.Ed[s].Sum():F0}"))
+            + " " + string.Join(" ", new[] { Species.Deer, Species.Wolf, Species.Bear }.Select(s => $"{Species.All[s].Name}{wd.Bs.All.Count(b => b.Alive && b.Species == s)}")) + $" 枯{L.Lit.Sum():F0}";
+        Console.WriteLine($"开局后 {Line()}");
+        for (int y = 1; y <= years; y++)
+        {
+            for (int k = 0; k < 12; k++) { wd.Month(); if (y <= 2 && k % 3 == 2) Console.WriteLine($"  月{wd.W.Month} {Line()}"); }
+            Console.WriteLine($"年{y} {Line()} {sw.Elapsed.TotalSeconds:F0}s");
+            { var dd = wd.Bs.All.Where(b => b.Species == Species.Deer).ToList(); var al = dd.Where(b => b.Alive).ToList();
+              Console.WriteLine($"   鹿 共{dd.Count} 活{al.Count} " + (al.Count > 0 ? $"龄{al.Average(b => b.Age):F1} 重{al.Average(b => b.Mass):F0} 储{al.Average(b => b.Reserve):F1} 亏{al.Average(b => b.Deficit):F1} 吃{al.Average(b => b.Eaten):F1} 需{al.Average(b => Xianxia.Body.BodyRules.Need(b)):F1} 母{al.Count(b => b.Female)} " : "") + "死因 " + string.Join(",", dd.Where(b => !b.Alive).GroupBy(b => b.Cause).Select(g => $"{g.Key}{g.Count()}")));
+              if (y == 1) Console.WriteLine("   死者 " + string.Join(" ", dd.Where(b => !b.Alive).Select(b => $"{(b.Female ? "F" : "M")}{b.Age:F1}/{b.Cause}/储{b.Reserve:F0}"))); }
+            if (Arg(args, "cells", "0") == "1") foreach (int ci in new[] { 0.2, 0.4, 0.5, 0.6, 0.8 }.Select(f => Enumerable.Range(0, WorldField.GW * WorldField.GH).Where(i => L.Land(i)).ElementAt((int)(f * Enumerable.Range(0, WorldField.GW * WorldField.GH).Count(i => L.Land(i))))))
+            { float cap = wd.W.Water.GroundCap(ci); Console.WriteLine($"   格{ci} 7月{wd.W.Climate.Temp(ci, 7):F0}° 1月{wd.W.Climate.Temp(ci, 1):F0}° 雨7{wd.W.Climate.Rain(ci, 7):F0} 光{wd.W.Climate.Sun[ci]:F2} 湿{(cap > 0 ? wd.W.Water.Ground[ci] / cap : 0):F2} 养{L.Nut[ci]:F2} 枯{L.Lit[ci]:F0} " + string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L.Mass[s][ci]:F1}"))); }
+        }
+        return 0;
+    }
     static string BeginSec(World w, Body p, Xianxia.Volition.Plan pk)
     {
         var a = pk.Acts[0]; if (a.Verb != Xianxia.Act.Verb.Walk) return "-";
@@ -63,6 +100,28 @@ public static class WorldTests
     }
     public static void Register()
     {
+        Diag();
+        T.Case("诊断·NaN", () =>
+        {
+            { var w = WorldField.Fresh(2); var L0 = w.Biota; L0.Populate();
+              for (int k = 0; k < 40; k++) { w.Step(); w.Tick++; string bad = "";
+                for (int s2 = 0; s2 < Biota.NS; s2++) { foreach (var (nm, ly) in new[] { ("M", L0.Mass[s2]), ("E", L0.Ed[s2]), ("Q", L0.Qi[s2]), ("R", L0.Reach[s2]), ("C", L0.Cold[s2]), ("G", L0.Grow[s2]), ("Z", L0.Size[s2]) }) for (int i = 0; i < ly.Length; i++) if (float.IsNaN(ly[i]) || float.IsInfinity(ly[i])) { bad += $"{nm}{s2}@{i} "; break; } }
+                for (int i = 0; i < L0.Nut.Length; i++) if (float.IsNaN(L0.Nut[i]) || float.IsNaN(L0.Lit[i])) { bad += $"Nut/Lit@{i} "; break; }
+                for (int e = 0; e < 5; e++) for (int i = 0; i < L0.Nut.Length; i++) if (float.IsNaN(w.Field[e][i])) { bad += $"F{e}@{i} "; break; }
+                if (bad != "") { Console.WriteLine($"t{k} {bad}"); break; } } }
+            var wd = World.Genesis(int.Parse(Environment.GetEnvironmentVariable("XXSEED") ?? "2")); var L = wd.L;
+            void Chk(string at) {
+                Console.WriteLine($"{at} L{L.QiTotal()} Bs{wd.Bs.Qi()} th{wd.W.Matter.All.Sum(t => t.Qi.Sum())} F{Enumerable.Range(0,5).Sum(e => wd.W.Field[e].Sum())} U{Enumerable.Range(0,5).Sum(e => wd.W.Under[e].Sum())}");
+                foreach (var b in wd.Bs.All) if (float.IsNaN(b.Qi) ) Console.WriteLine($" body {b.Id} sp{b.Species}");
+            }
+            { var gp = GenesisParams.Default; int n = WorldField.GW * WorldField.GH, ok = 0, wat = 0, cold = 0, food = 0, land = 0;
+              for (int i = 0; i < n; i++) { if (wd.Suit(i, gp) > 0) ok++; if (wd.WaterNear(i, 3)) wat++; if (wd.Coldest(i) > -5) cold++; if (wd.FoodNear(i, 5) > 0) food++; if (wd.L.Land(i) && wd.W.Terrain.Height[i] > 2) land++; }
+              var sx = Enumerable.Range(0, n).Where(i => wd.Suit(i, gp) > 0).Select(i => $"{i % WorldField.GW / 20},{i / WorldField.GW / 20}").GroupBy(k => k).Select(g => $"{g.Key}:{g.Count()}");
+              var wx = Enumerable.Range(0, n).Where(i => wd.W.Water.Surf[i] >= BodyRules.RiverM3 && wd.W.Terrain.Height[i] >= 0).Select(i => $"{i % WorldField.GW / 20},{i / WorldField.GW / 20}").GroupBy(k => k).Select(g => $"{g.Key}:{g.Count()}");
+              Console.WriteLine("适宜分布 " + string.Join(" ", sx)); Console.WriteLine("河分布 " + string.Join(" ", wx));
+              Console.WriteLine($"适宜{ok} 近水{wat} 不冷{cold} 有吃{food} 陆{land} 址{string.Join(" ", wd.Sites)}"); }
+            Chk("开局"); wd.Month(); Chk("一月");
+        });
         T.Case("4a·1 开局位置：有水、不太冷、有吃的；群间隔开；人齐", () =>
         {
             var wd = World.Genesis(1); var gp = GenesisParams.Default;

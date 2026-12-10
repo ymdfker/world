@@ -58,6 +58,47 @@ namespace Xianxia.Volition
             return n;
         }
 
+        // 记得的「样子」事实：每回想事（Prep）按样子分一次组；吃的目标看全部，「持:X」只看样子是 X 的东西
+        internal IEnumerable<Fact> LooksFor(Volition.Goal g)
+        {
+            if (g.Food || !g.Want.StartsWith("持:") || !Enum.TryParse<Comp>(g.Want.Substring(2), out var c)) return M.With("Looks");
+            if (_looks == null || _looksAt != _prep)
+            {
+                _looks = new Dictionary<int, List<Fact>>(); _looksAt = _prep;
+                foreach (var f in M.With("Looks")) if (f.Of == Subject.Thing && f.Value is int k) { if (!_looks.TryGetValue(k, out var l)) _looks[k] = l = new List<Fact>(); l.Add(f); }
+            }
+            return _looks.TryGetValue((int)c, out var r) ? r : (IEnumerable<Fact>)Array.Empty<Fact>();
+        }
+        Dictionary<int, List<Fact>> _looks; int _looksAt = -1;
+        // 我记得的、还活着的某人的血亲（id, 亲缘）：每回想事（Prep）各算一次
+        internal List<(int id, float r)> KinOf(int victim)
+        {
+            if (_kinOf == null || _kinAt != _prep) { _kinOf = new Dictionary<int, List<(int, float)>>(); _kinAt = _prep; }
+            if (_kinOf.TryGetValue(victim, out var l)) return l;
+            l = new List<(int, float)>();
+            foreach (var f in M.With("X,Y"))
+            {
+                if (f.Of != Subject.Body || f.Id == B.Id || f.Id == victim) continue;
+                var o = Body(f.Id); if (o != null && !o.Alive) continue;
+                float r = RelateOf(f.Id, victim); if (r > 0) l.Add((f.Id, r));
+            }
+            return _kinOf[victim] = l;
+        }
+        Dictionary<int, List<(int, float)>> _kinOf; int _kinAt = -1;
+        // 两个别人之间的亲缘（同样只凭我记得的爹娘：父母子女、同胞 1/2，祖孙 1/4）
+        public float RelateOf(int a, int b)
+        {
+            if (a == 0 || b == 0 || a == b) return 0;
+            if (a == B.Id) return Relate(b); if (b == B.Id) return Relate(a);
+            int Mom(int x) => M.Get(Subject.Body, x, "MotherId")?.Value is int v ? v : 0;
+            int Dad(int x) => M.Get(Subject.Body, x, "FatherId")?.Value is int v ? v : 0;
+            int am = Mom(a), ad = Dad(a), bm = Mom(b), bd = Dad(b);
+            if (am == b || ad == b || bm == a || bd == a) return 0.5f;
+            if (am != 0 && am == bm || ad != 0 && ad == bd) return 0.5f;
+            if (am != 0 && (Mom(am) == b || Dad(am) == b) || ad != 0 && (Mom(ad) == b || Dad(ad) == b)) return 0.25f;
+            if (bm != 0 && (Mom(bm) == a || Dad(bm) == a) || bd != 0 && (Mom(bd) == a || Dad(bd) == a)) return 0.25f;
+            return 0;
+        }
         // 亲缘（记忆两层）：父母子女同胞 1/2，祖孙 1/4
         public float Relate(int id)
         {

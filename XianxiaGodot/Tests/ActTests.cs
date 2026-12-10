@@ -40,10 +40,11 @@ public static class ActTests
             float aim0 = Stamina.Aim(a, 0); Act.Wait(a, 20 * 3600); c.RunFine(c.Now + 20 * 3600);
             T.True(a.Sleepy >= 0.99f && Stamina.Aim(a, 0) < 0.6f * aim0, $"困：{a.Sleepy}");
             T.True(Xianxia.Sense.Organs.Gain(a) < 0.6f, "感知迟钝");
+            float s0 = a.Sleepy;   // 醒了 27 小时：欠约 1.7 份；每睡 8 小时还一份
             a.Queue.Add(new Act { Verb = Verb.Sleep, Sec = 8 * 3600 }); c.RunFine(c.Now + 4 * 3600);
             T.True(a.Asleep, "睡着接 2a 的醒睡标记");
             c.RunFine(c.Now + 4 * 3600);
-            T.True(!a.Asleep && a.Sleepy < 0.01f, $"睡后恢复：{a.Sleepy}");
+            T.True(!a.Asleep && a.Sleepy < s0 - 0.99f, $"睡后恢复一份：{s0} → {a.Sleepy}");
             // 储备：同一个月，一人重活一人歇
             var h = Man(bs); var r = Man(bs);
             Stamina.Spend(h, 30 * 8 * 3600 * 150.0);    // 30 天 × 8 小时 × 150 W 机械功

@@ -47,6 +47,7 @@ namespace Xianxia.Act
             return false;
         }
 
+        public const float StripSec = 5;   // 扒下一件不肯脱的人身上的衣：从肩臂头上褪下约 5 s（自己脱一件套头衣约 3–5 s）
         // 拉：夺物时拉力对握力；握力由力气、疲劳、伤、熟练定（Stamina.Grip）；输者脱手。拉的人累在动词层，守的人在此（使劲不动）
         public static bool Pull(B puller, B holder, Thing t, WorldField w, Clock c, double sec = 1)
         {
@@ -57,7 +58,15 @@ namespace Xianxia.Act
             Stamina.Work(holder, Stamina.IsoPower(holder, grip), sec);
             Stamina.Spend(puller, pull * Stamina.VIso * sec, c); Stamina.Spend(holder, grip * Stamina.VIso * sec, c);
             Skill.Use(holder, null, Mode.Pull, t, 1, now);
-            if (pull <= grip) return false;
+            if (pull <= grip) { t.Stripped = 0; return false; }
+            if (t.Worn)
+            {   // 穿着的裹在身上：皮子扯不断（生皮抗拉约 20 MPa × 截面 ~6 cm² ≈ 12 kN，远过人力），只能顺着身子往下扒——
+                //   要连着赢够 StripSec 秒（把衣从肩、臂、头上褪下）；中间一回没赢过就前功尽弃。睡着、死了的不守（握力 0）一下就扒得下
+                if (t.StripBy != puller.Id) { t.StripBy = puller.Id; t.Stripped = 0; }
+                t.Stripped += (float)sec;
+                if (t.Stripped < StripSec && grip > 0) return false;
+                t.Stripped = 0; t.StripBy = 0;
+            }
             int from = t.Holder; t.Holder = puller.Id; t.Stowed = false; t.Worn = false;
             BodyRules.Emit(puller, w, new Signal { Sound = 40, Show = 0.5f, What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", From = from, To = puller.Id } });
             return true;

@@ -18,10 +18,15 @@ namespace Xianxia.Life
         public const float NutPerSoil = 2f;              // 开局土里养分：每格 NutPerSoil ×（1 + 土厚 m）
         public const float WeatherK = 0.01f;             // 风化：每格每月（岩层系数 × 气温 × 湿度 各 ≈1 时）
         public const float LeachK = 0.0005f;             // 径流带走：本月流过的水深（m）× LeachK 的比例，至多 0.3
-        public const float PhotoK = 15f;                 // 光合：满光、适宜时每格每月固定的干物质 kg（温带草地约 0.5 kg/m²·年）
-        public const float Transp = 300f;                // 每 kg 干物质蒸腾的水 kg
+        // 光合：满光、适宜、叶盖满时每格每月的总固定（毛，维持另扣）干物质 kg。夏季冠层总初级生产 GPP 峰值约 10–15 g C/m²/天（FLUXNET，Falge 2002）
+        //   ≈ 25–37 g 干物/m²/天 ≈ 0.75–1.1 kg/m²/月 → 取 90 kg/格/月。（旧值 15 取自草地「年净」生产，把年均、净值当成了满光毛速率）
+        public const float PhotoK = 90f;
+        public const float Transp = 130f;                // 每 kg 毛固定干物蒸腾的水 kg：生态系统水分利用效率 GPP/蒸散 ≈ 2–4 g C/kg 水（Beer 2009）≈ 7.5 g 干物/kg → 约 130（旧 300 是「每 kg 净长成」的蒸腾系数，PhotoK 改按毛算后同改）
         public const float Dormant = 0.1f;               // 植物不长的月份（太冷、太干）维持耗能打折
-        public const float GrowEff = 0.05f;              // 动物多余能量长成身体（群里新个体）的比例：恒温动物的生产效率（生产 / 同化）只有百分之几（Humphreys 1979：小型哺乳 1–3 %，取 5 %）
+        // 长身体的效率（维持已另扣，这里只是「付完维持后多余能量 → 新组织」的合成效率，不是生态的 生产/同化 比）：
+        //   动物 k_g ≈ 0.45（长蛋白）–0.75（长脂肪），混合取 0.5（ARC 1980；Blaxter 1989）。Humphreys 1979 的 1–3 % 是 生产/同化，同化里含维持，此处若用它就把维持扣了两遍。
+        //   植物 生长产率 ≈ 0.75（合成 1 kg 组织耗掉约 0.25–0.33 kg 糖作生长呼吸；Penning de Vries 1974、Amthor 2000）
+        public const float GrowEff = 0.5f, PlantGrowEff = 0.75f;
         public const float Germ = 0.3f, EdRot = 0.03f, LitRot = 0.08f;   // 春（3 月）发芽比例；种子/果每月烂掉；枯物 20 °C 湿透时每月分解
         public const float AbsorbK = 0.05f, LeakK = 0.05f;               // 灵气：每月吸本格灵气的比例（按未满程度）；每月散回的比例
         public const float SelK = 0.3f, MutK = 0.02f;    // 自然选择漂移；变异 ±2%（按新长出部分占比）
@@ -31,8 +36,10 @@ namespace Xianxia.Life
         public static readonly Species[] Sp = Species.All;
         public const int NS = Species.Grouped;
         public readonly Layer[] Mass = new Layer[NS], Ed = new Layer[NS], Qi = new Layer[NS];   // 干重 kg；种子/果/块根干重 kg；主属性灵气（稀疏：不在的地方不占内存）
+        // Reach：植株上啃得着的那部分干重 kg（叶、嫩枝；根、木、茎基啃不着）。被啃掉的先由新长的补回（功能平衡，Brouwer 1963），所以啃光地上、根还在、能再发
+        public readonly Layer[] Reach = new Layer[NS];
         public readonly Layer[] Cold = new Layer[NS], Grow = new Layer[NS], Size = new Layer[NS]; // 平均性状：耐寒 °C、生长速度倍数、体量倍数
-        public readonly float[] Nut, Lit, Prod;          // 土里游离养分 kg；地上枯物干重 kg；本月该格固定的能量（只读）
+        public readonly float[] Nut, Lit, Prod, Ground, WoodLit;   // …；WoodLit：枯物里木质的那部分（灌木、树死下的枝干；是 Lit 的一部分，不另记账）   // …；Ground：上月落到地面的光比例（0–1）          // 土里游离养分 kg；地上枯物干重 kg；本月该格固定的能量（只读）
         public readonly Layer[] LitQi = new Layer[5];
         public readonly Bodies Beasts = new Bodies();
         public double Weathered, Fixed, Respired, Added, SeaNut;
@@ -46,11 +53,11 @@ namespace Xianxia.Life
             _f = f; int n = WorldField.GW * WorldField.GH;
             for (int s = 0; s < NS; s++)
             {
-                Mass[s] = new Layer(n); Ed[s] = new Layer(n); Qi[s] = new Layer(n); Cold[s] = new Layer(n);
+                Mass[s] = new Layer(n); Ed[s] = new Layer(n); Reach[s] = new Layer(n); Qi[s] = new Layer(n); Cold[s] = new Layer(n);
                 Grow[s] = new Layer(n, 1); Size[s] = new Layer(n, 1);
             }
             for (int e = 0; e < 5; e++) LitQi[e] = new Layer(n);
-            Nut = new float[n]; Lit = new float[n]; Prod = new float[n];
+            Nut = new float[n]; Lit = new float[n]; Prod = new float[n]; Ground = new float[n]; Array.Fill(Ground, 1f); WoodLit = new float[n];
             for (int i = 0; i < n; i++) if (f.Terrain.Height[i] >= 0) Nut[i] = NutPerSoil * (1 + f.Terrain.Soil[i]);
             _byHeight = new int[Species.Fish]; for (int s = 0; s < _byHeight.Length; s++) _byHeight[s] = s;
             Array.Sort(_byHeight, (a, b) => Sp[b].Height.CompareTo(Sp[a].Height));
@@ -61,7 +68,20 @@ namespace Xianxia.Life
         public bool Land(int i) => _f.Terrain.Height[i] >= 0 && !Wet(i);
 
         // 外面放进来的（开局、测试）：记 Added
-        public void Add(int s, int i, float dry) { if (dry <= 0) return; Mass[s][i] += dry; Added += dry; }
+        public void Add(int s, int i, float dry) { if (dry <= 0) return; Mass[s][i] += dry; Added += dry; if (Sp[s].Plant) Reach[s][i] += Sp[s].EdibleFrac * dry; }
+        // 植物长了 g（kg）：先补被啃掉的叶，补到平衡比例为止；其余按比例
+        void Grew(int s, int i, float g)
+        {
+            if (!Sp[s].Plant || g <= 0) return;
+            float M = Mass[s][i], r = Reach[s][i];
+            Reach[s][i] = Math.Min(M, r + Math.Min(g, Math.Max(Sp[s].EdibleFrac * g, Sp[s].EdibleFrac * M - r)));
+        }
+        // 植物按比例少了 d（死、烧自身）：啃得着的同比例少（在减 Mass 之前调）
+        void Shrink(int s, int i, float d)
+        {
+            float M = Mass[s][i]; if (!Sp[s].Plant || M <= 0) return;
+            Reach[s][i] = Math.Max(0, Reach[s][i] * (1 - Math.Min(1, d / M)));
+        }
         public void AddSeed(int s, int i, float dry) { if (dry <= 0) return; Ed[s][i] += dry; Added += dry; }
 
         // 开局铺物种：按地方冷暖、干湿放（不自动调用；游戏开天后调一次）

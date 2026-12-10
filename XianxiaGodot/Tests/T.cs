@@ -19,7 +19,8 @@ public static class T
     {
         if (System.Array.IndexOf(args, "big") >= 0) Xianxia.Rules.WorldField.Configure(1000, 1000); else Xianxia.Rules.WorldField.Configure(200, 120);
         args = System.Array.FindAll(args, a => a != "big");
-        if (args.Length > 0 && args[0] == "history") return WorldTests.History(args);   // 无头跑历史：history seed=N years=Y [out=路径]
+        if (args.Length > 0 && args[0] == "history") return WorldTests.History(args);
+        if (args.Length > 0 && args[0] == "eco") return WorldTests.Eco(args);   // 生态空跑（无人，含大兽）：eco seed=N years=Y   // 无头跑历史：history seed=N years=Y [out=路径]
         foreach (var t in typeof(T).Assembly.GetTypes())
         {
             var m = t.GetMethod("Register", BindingFlags.Public | BindingFlags.Static);

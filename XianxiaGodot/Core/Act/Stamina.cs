@@ -12,7 +12,8 @@ namespace Xianxia.Act
         public const float JPerKg = 16e6f;            // 可消化物每 kg 的能（同 Comps.HeatMJ[Sugar]）
         public const float PcapPerKg = 100f / 60;     // 能持续的机械功率 W / kg 体重
         public const float Tf = 1800, Tr = 1800;      // 疲劳涨、落的时间常数（秒）；相等使 P = Pcap 恰是撑得住的上限
-        public const float Wake = 16 * 3600, Rest = 8 * 3600;   // 醒多久困满；睡多久困消
+        public const float Wake = 16 * 3600, Rest = 8 * 3600;   // 醒多久困满；睡多久困消（困以「醒 16 小时」为一份累积，可欠很多份；感官、准头按至多一份打折）
+        public const float SleepDie = 21 * 24 * 3600f / Wake;   // 一直不睡到死：大鼠全剥夺睡眠 11–32 天死，取 3 周（Rechtschaffen & Bergmann 1995）
         public const float F0 = 600;                  // 60 kg 成人最大肌力 N
         public const float Stuck = 0.98f, Rested = 0.5f;   // 疲劳到此动不了；歇到此再干
         public const float VIso = 0.1f;               // 使劲不动（等长）时代谢折成的速度 m/s
@@ -24,7 +25,7 @@ namespace Xianxia.Act
         public static float Fmax(B b) => F0 * MathF.Pow(b.Mass / 60, 2f / 3) * BodyRules.Weak(b) * (1 - b.Fatigue) * Hurt(b) * (1 - 0.3f * b.Stunt);
         public static float Grip(B b, float skill) => GripK * Fmax(b) * (0.7f + 0.3f * skill);
         // 准头：力用到点上的比例
-        public static float Aim(B b, float skill) => (0.5f + 0.5f * skill) * (1 - 0.6f * b.Sleepy);
+        public static float Aim(B b, float skill) => (0.5f + 0.5f * skill) * (1 - 0.6f * Math.Min(1, b.Sleepy));
         // 使劲 n 牛却不动：按占当下肌力的份额累（越累同样的力越吃力）
         public static float IsoPower(B b, float n) { float f = Fmax(b); return f <= 0 ? IsoK * Pcap(b) : IsoK * Pcap(b) * Math.Min(1, n / f); }
 
@@ -48,7 +49,7 @@ namespace Xianxia.Act
         static void Awake(B b, double dt)
         {
             if (b.Asleep) b.Sleepy = (float)Math.Max(0, b.Sleepy - dt / Rest);
-            else b.Sleepy = (float)Math.Min(1, b.Sleepy + dt / Wake);
+            else { b.Sleepy = (float)(b.Sleepy + dt / Wake); if (b.Sleepy >= SleepDie && b.Alive) b.Doom ??= "sleep"; }
         }
         // 疲劳到 F 之前还能以功率 P 干多久（秒；∞ 表示干不垮）
         public static double Until(B b, float P, float F)

@@ -47,7 +47,7 @@ namespace Xianxia.Volition
         {
             var all = new List<Plan>(); List<(Thing t, Fact f, int holder, float p, Lot lot)> held = null;
             var m = w.M;
-            foreach (var f in m.With("Looks"))
+            foreach (var f in w.LooksFor(g))   // 要「持:某成分」时只看那一种样子的（同下面 Want 的筛法，先按样子分好）
             {
                 if (!(f.Value is int c)) continue;
                 float p = Math.Min(1, m.Cur(f, tick)) * m.Belief(f);
@@ -65,7 +65,7 @@ namespace Xianxia.Volition
                 }
                 else if (f.Of == Subject.Cell && g.Food && w.B.Species < 0 && w.Edible((Comp)c) > 0)
                 { var pk = Pick(w, f, p); if (pk != null) all.Add(pk); }
-                else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && w.Edible((Comp)c) > 0)
+                else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && (w.B.Species < 0 || Array.IndexOf(Xianxia.Life.Species.All[w.B.Species].Eats, w.KindOf(f.Id)) >= 0) && w.Edible((Comp)c) > 0)   // 兽只猎食谱里那几种（牙、肠胃认的）；鹿不吃鹿
                 { var h = Hunt(w, f, p, (Comp)c); if (h != null) all.Add(h); }
             }
             if (held != null)
@@ -78,7 +78,7 @@ namespace Xianxia.Volition
                     if (w.P.Speaks) { var o = Speech.OfferPlan(w, t, f, holder, p, lot); if (o != null) { all.Add(o); all.Add(Speech.Sworn(w, o)); } }
                 }
             }
-            if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) Graze(w, all);
+            if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) { Graze(w, all); Forage(w, all, tick); }
             if (depth > 0)
                 foreach (var r in m.Recipes)
                 {
@@ -94,6 +94,7 @@ namespace Xianxia.Volition
                         if (r.Reuse) { if (!Redo(w, mk, c, keep)) continue; }   // 把手上一件变成另一态
                         else mk.Get = new Lot { Kg = (r.Got > 0 ? r.Got : 1) * w.Edible(c), Keep = keep, Pro = w.B.Species < 0 ? (r.Got > 0 ? r.GotPro : c == Comp.Protein ? 1 : 0) : 0 };   // 记得的到手里蛋白多少
                     }
+                    else mk.Gain = mk.P * w.StateGain(r.Outcome, mk.Thing);
                     all.Add(mk);
                 }
             if (g.Food) all.Sort((a, b) => NearKg(b).CompareTo(NearKg(a)));   // 找吃的：先算「近 × 把握 × 到手多少」大的（一滴血不该挤掉一片能摘的地）
@@ -125,6 +126,40 @@ namespace Xianxia.Volition
                 if (kg * dig <= 0) continue;
                 var pl = new Plan { Get = new Lot { Kg = kg * dig, Keep = 1 } };
                 pl.Add(new A { Verb = Verb.Eat, Prey = prey, Sec = 600 }); all.Add(pl);
+            }
+        }
+        // 兽：走到记得草木多的那片去啃（够得着的范围里记得的量合起来，按同一饱和式估到手）；只看最多的几片
+        public const int ForageCands = 3;
+        static void Forage(Will w, List<Plan> all, long tick)
+        {
+            var sp = Xianxia.Life.Species.All[w.B.Species]; float cm = WorldField.CellMeters;
+            var fs = new List<(Fact f, float v)>();
+            foreach (var f in w.M.With("Forage")) if (f.Of == Subject.Cell && f.Value is float v && v > 0) fs.Add((f, v * Math.Min(1, w.M.Cur(f, tick)) * w.M.Belief(f)));
+            if (fs.Count == 0) return;
+            // 各片「够得着范围里记得的量」：记得的格摊到一张小网格上做二维前缀和，每片 O(1)（原两两相加 O(n²)）
+            int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
+            foreach (var (f, _) in fs) { int fx = f.Id % WorldField.GW, fy = f.Id / WorldField.GW; x0 = Math.Min(x0, fx); y0 = Math.Min(y0, fy); x1 = Math.Max(x1, fx); y1 = Math.Max(y1, fy); }
+            int gw = x1 - x0 + 1, gh = y1 - y0 + 1; var S = new double[(gw + 1) * (gh + 1)];
+            foreach (var (f, v) in fs) S[(f.Id / WorldField.GW - y0 + 1) * (gw + 1) + f.Id % WorldField.GW - x0 + 1] += v;
+            for (int y = 1; y <= gh; y++) for (int x = 1; x <= gw; x++) S[y * (gw + 1) + x] += S[(y - 1) * (gw + 1) + x] + S[y * (gw + 1) + x - 1] - S[(y - 1) * (gw + 1) + x - 1];
+            double Box(int ax, int ay, int bx, int by) { ax = Math.Max(ax, 0); ay = Math.Max(ay, 0); bx = Math.Min(bx, gw - 1); by = Math.Min(by, gh - 1); return S[(by + 1) * (gw + 1) + bx + 1] - S[ay * (gw + 1) + bx + 1] - S[(by + 1) * (gw + 1) + ax] + S[ay * (gw + 1) + ax]; }
+            var best = new List<(Fact f, float D)>();
+            foreach (var (f, _) in fs)
+            {
+                int fx = f.Id % WorldField.GW - x0, fy = f.Id / WorldField.GW - y0;
+                best.Add((f, (float)Box(fx - sp.Range, fy - sp.Range, fx + sp.Range, fy + sp.Range)));
+            }
+            best.Sort((a, b) => b.D != a.D ? b.D.CompareTo(a.D) : a.f.Id.CompareTo(b.f.Id));
+            float dig = 0, n = 0; foreach (int p in sp.Eats) { var ps = Xianxia.Life.Species.All[p]; if (!ps.Plant) continue; dig += ps.Fiber * w.Edible(Comp.Fiber) + ps.Sugar * w.Edible(Comp.Sugar) + ps.Fat * w.Edible(Comp.Fat) + ps.Protein * w.Edible(Comp.Protein); n++; }
+            if (n == 0) return; dig /= n;
+            for (int k = 0; k < best.Count && k < ForageCands; k++)
+            {
+                var (f, D) = best[k];
+                float kg = Math.Min(sp.Attack * w.B.Mass * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
+                if (kg * dig <= 0) continue;
+                var pl = new Plan { From = f, P = 1, Get = new Lot { Kg = kg * dig, Keep = 1 } };
+                WalkTo(w, pl, (f.Id % WorldField.GW + 0.5f) * cm, (f.Id / WorldField.GW + 0.5f) * cm);
+                pl.Add(new A { Verb = Verb.Eat, Prey = -1, Sec = 600 }); all.Add(pl);
             }
         }
         public const int HeldCands = 3;   // 别人身上的，细算前几件（拉、提议各要替他算一遍）
@@ -193,9 +228,11 @@ namespace Xianxia.Volition
             var pl = new Plan { Thing = t, Other = holder, From = f, Get = lot };
             WalkTo(w, pl, hx, hy);
             float mine = Stamina.Fmax(w.B), his = Others.Seen(w, holder).F;
-            pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(mine), Other = o, Target = t, Sec = 1 });
-            pl.Joules += mine * Stamina.VIso;
-            pl.P = p * Others.Win(mine, Stamina.GripK * his * 0.7f);
+            bool worn = t != null && t.Worn;   // 穿着的：要连着赢 StripSec 秒（Work.Pull）
+            float sec = worn ? Work.StripSec : 1;
+            pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(mine, sec), Other = o, Target = t, Sec = sec });
+            pl.Joules += mine * Stamina.VIso * sec;
+            pl.P = p * MathF.Pow(Others.Win(mine, Stamina.GripK * his * 0.7f), sec);
             TakeEat(w, pl, t, g);
             return pl;
         }

@@ -25,7 +25,7 @@ public static class WillTests
         T.Case("决策·2 不缺就歇，不乱跑", () =>
         {
             var w = BTH.W; var bs = new Bodies(); var ms = new Minds(); var ws = new Wills(ms);
-            var a = Man(bs, 30.5f, 30.5f, 25, 30);
+            var a = Man(bs, 30.5f, 30.5f, 25, 30); Dress(a);   // 冬天（约 −2 °C）：穿上冬衣才谈得上「不缺」
             var g = Ground(w, 330, 330, Comp.Sugar, 2); Saw(ms.Of(a), g, M(33), M(33));
             var c = new Clock(w, bs); ws.Run(c, 2 * Clock.Shichen, Clock.Shichen, true);
             T.Near(30.5, a.X, 1e-3, "没走"); T.True(g.Holder == 0, "没去拿");
@@ -95,7 +95,7 @@ public static class WillTests
             foreach (bool iStrong in new[] { true, false })
             {
                 var bs = new Bodies(); var ms = new Minds(); var ws = new Wills(ms);
-                var me = Man(bs, 30.5f, 30.5f, iStrong ? 25 : 70); var pu = Man(bs, 30.6f, 30.5f, iStrong ? 70 : 25);
+                var me = Man(bs, 30.5f, 30.5f, iStrong ? 25 : 70); var pu = Man(bs, 30.6f, 30.5f, iStrong ? 70 : 25); Dress(me); Dress(pu);   // 冬天：都穿着冬衣（光身子冻着时先顾体温）
                 if (!iStrong) me.XueHurt[0] = 2 * BodyRules.HurtK; else pu.XueHurt[0] = 2 * BodyRules.HurtK;
                 var f = Food(w, me, Comp.Sugar, 2);
                 var m = ms.Of(me); SeeBody(m, pu); m.Note(new Fact { Of = Subject.Body, Id = pu.Id, Prop = "Age", Value = (int)pu.Age, Tick = Tk, Clarity = 20 }, Tk);
@@ -106,7 +106,7 @@ public static class WillTests
                         What = new Change { Of = Subject.Body, Id = me.Id, Prop = "Tug", To = pu.Id } } } : null;
                 ws.Run(c, 5, 1, true, Sense);
                 var h = me.Queue.Count > 0 ? me.Queue.Head : null;
-                if (iStrong) T.True(f.Holder == me.Id && (h == null || h.Verb != Verb.Give), "打得过：攥紧");
+                if (iStrong) T.True(f.Holder == me.Id && (h == null || h.Verb != Verb.Give), $"打得过：攥紧（持{f.Holder} 我{me.Id} 首{h?.Verb}）");
                 else T.True(f.Holder == pu.Id || (h != null && h.Verb == Verb.Give && h.Other == pu), "打不过：松手");
                 T.True(ws.Of(me).Fight >= 0, "对抗中按细钟每小步重选");
                 w.Matter.Remove(f);

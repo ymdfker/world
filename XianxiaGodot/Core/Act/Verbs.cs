@@ -111,7 +111,7 @@ namespace Xianxia.Act
                     else if (w?.Biota != null) Graze(b, w.Biota, a.Prey);   // 动物的「喝」仍走原路
                     break;
                 case Verb.Eat:
-                    if (b.Species >= 0) { if (w?.Biota != null) Graze(b, w.Biota, a.Prey); }   // 动物：在够得着的范围里啃
+                    if (b.Species >= 0) { if (w?.Biota != null) { if (a.Prey >= 0) Graze(b, w.Biota, a.Prey); else foreach (int p in Xianxia.Life.Species.All[b.Species].Eats) Graze(b, w.Biota, p); } }   // 动物：在够得着的范围里啃（Prey −1：食谱里的都啃，胃满即止）
                     else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
                     break;
                 case Verb.Feed: if (a.Target == null) BodyRules.Nurse(b, a.Other, (float)(a.Sec / SuckSecPerKg), w?.Tick ?? 0); else BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;   // 无东西 = 喂奶

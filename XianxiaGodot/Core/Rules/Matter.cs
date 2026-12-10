@@ -40,6 +40,7 @@ namespace Xianxia.Rules
         public readonly float[] C = new float[Comps.N];
         public readonly float[] Qi = new float[5];
         public float Temp = 15, Block, Cook;
+        public float Stripped; public int StripBy;   // 穿着的被人往下扒：已扒了几秒、谁在扒（见 Work.Pull）
         public bool Burning, Sealed;               // Sealed：所在容器密封（没有空气）
         public Where At; public int Fx, Fy, Holder;   // Fx, Fy 只对地上的东西有意义；在身上的东西的位置由持有者推出（Matter.Pos），不存副本
         public bool Worn;                          // 在身上时：穿着（保温）；换手、放下即脱

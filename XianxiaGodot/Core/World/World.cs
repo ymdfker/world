@@ -27,7 +27,7 @@ namespace Xianxia.Worlds
         public long T0;                                  // 放人的那一月
         public double ThinkSec, ClockSec, MonthSec;      // 耗时账（秒）
         public readonly double[] Prof = new double[8]; public long Percepts, Decides;   // 耗时：0 建表 1 感知 2 记 3 想 4 钟 5 吃/死 6 月末天地 7 月末身体
-        public int Slices; public Action<World, double> OnSlice;   // 每片之后（诊断用）
+        public int Slices, FightSlices; public Action<World, double> OnSlice;   // 每片之后（诊断用）
         readonly Dictionary<int, long> _seen = new Dictionary<int, long>();   // 各身体感知到的信号编号
         readonly Dictionary<int, (int cell, long seq)> _tseen = new Dictionary<int, (int, long)>(); long _day = -1;
         double _lastCoarse = -1e9; public float FightNear = 50; public double FightSlice = 600;
@@ -83,7 +83,7 @@ namespace Xianxia.Worlds
                 Decides += dec; Prof[3] += t0.Elapsed.TotalSeconds; t0.Restart();
                 bool fight = false; foreach (var w in wills) fight |= w.Fighting(now);
                 ThinkSec += t0.Elapsed.TotalSeconds; t0.Restart();
-                double step = Math.Min(Clock.Month, now + (fight ? FightSlice : Slice));
+                double step = Math.Min(Clock.Month, now + (fight ? FightSlice : Slice)); if (fight) FightSlices++;
                 c.RunCoarse(step);   // 4a 全粗算（设计 §2）；对抗时片缩到 FightSlice，逐秒细算留给 4b 观测者附近
                 ClockSec += t0.Elapsed.TotalSeconds; Prof[4] += t0.Elapsed.TotalSeconds; t0.Restart(); Slices++;
                 // 吃：两岁起把身上的吃到本月至此该吃的量（同搭架的「吃身上的」，按时辰分摊）
@@ -97,6 +97,7 @@ namespace Xianxia.Worlds
             var t1 = System.Diagnostics.Stopwatch.StartNew();
             W.Step(); Prof[6] += t1.Elapsed.TotalSeconds; t1.Restart();
             BodiesMonth(tick); Prof[7] += t1.Elapsed.TotalSeconds;
+            ShowDeadwood();
             Ms.Month(tick);
             W.Tick++;
             MonthSec += sw.Elapsed.TotalSeconds;
@@ -200,6 +201,22 @@ namespace Xianxia.Worlds
                 }
             }
             AfterSlice(tick);
+        }
+
+        // 人近处（看得见地的范围）的格：枯物里的木质显成一抱枯枝（一格一抱；见 Biota.Deadwood）
+        void ShowDeadwood()
+        {
+            var cells = new SortedSet<int>(); int r = Xianxia.Sense.Perception.LandR;
+            foreach (var b in People) { int cx = (int)b.X, cy = (int)b.Y; for (int y = cy - r; y <= cy + r; y++) for (int x = cx - r; x <= cx + r; x++) if (WorldField.InMap(x, y)) cells.Add(WorldField.Idx(x, y)); }
+            if (cells.Count == 0) return;
+            var has = new HashSet<int>();
+            foreach (var t in W.Matter.All) if (t.At == Where.Ground && t.C[(int)Comp.Fiber] > 0.5f * t.Dry && t.Dry > 0) has.Add(Shape.BigOf(t.Fx, t.Fy));
+            foreach (int i in cells)
+            {
+                if (has.Contains(i) || !L.Land(i)) continue;
+                int fx = (i % WorldField.GW) * Shape.N + (int)(U() * Shape.N), fy = (i / WorldField.GW) * Shape.N + (int)(U() * Shape.N);
+                L.Deadwood(i, Math.Clamp(fx, 0, Shape.FW - 1), Math.Clamp(fy, 0, Shape.FH - 1));
+            }
         }
 
         // 周围状态（"旁:…"）：季节、冷热、干湿、水边、有实——身体所在大格此刻的物理量

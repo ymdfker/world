@@ -88,6 +88,17 @@ namespace Xianxia.Body
             return e;
         }
 
+        // 本体感的热平衡（意志预测用，与 Physio 同式）：此环境里撑得住的稳态体温、为撑住要发抖的功率 W
+        public static (float tq, float shivW) Steady(Body b, Env e)
+        {
+            if (!e.On) return (37, 0);
+            float M = b.Mass, basal = BasalW * M, G = Area(M) / (Rtissue + e.Rclo + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));
+            float t0 = e.Ta + (basal + e.Fire) / G; if (t0 >= 36.8f) return (Math.Min(t0, 37), 0);   // 不抖就够暖（热了出汗，这里不算）
+            float t1 = (G * e.Ta + basal * (1 + 3 * 36.8f) + e.Fire) / (G + 3 * basal);            // 抖得住：抖 = basal·3·(36.8 − Tc)
+            if (3 * (36.8f - t1) <= ShiverMax) return (t1, basal * 3 * (36.8f - t1));
+            return (e.Ta + (basal * (1 + ShiverMax) + e.Fire) / G, basal * ShiverMax);            // 抖到顶也撑不住
+        }
+
         // 推进 dt 秒；P = 机械功率 W（做功热 = P·(1/η − 1)，即 75 %）
         public static void Physio(Body b, float P, double dt)
         {

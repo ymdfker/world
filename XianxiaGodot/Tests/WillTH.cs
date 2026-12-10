@@ -14,6 +14,16 @@ public static class WTH
     public static float M(float cell) => cell * WorldField.CellMeters;   // 大格 → 米
     public static Body Man(Bodies bs, float x, float y, float age = 25, float reserve = 18)
     { var b = bs.Add(new Body { X = x, Y = y, Age = age, Life = 70 }); b.Reserve = reserve; b.ProtRes = BodyRules.ProtResMonths * BodyRules.ProtNeed(b); return b; }
+    // 穿上冬衣（BTH.W 此时约 −2 °C：光身子要抖、体温往下掉，决策就不再是「不缺」）：两层带毛兽皮约 4 clo（极地冬衣量级）
+    public static void Dress(Body b)
+    {
+        var w = BTH.W; if (w?.Matter == null) return;
+        for (int k = 0; k < 2; k++)
+        {
+            var t = w.Matter.Make(Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1), (Comp.Protein, 2.5f), (Comp.Fat, 0.3f), (Comp.Water, 0.2f));
+            t.At = Where.Body; t.Holder = b.Id; t.Block = 0.1f; t.Worn = true;
+        }
+    }
     public static Body Beast(Bodies bs, int sp, float x, float y, float mass)
     { var b = bs.Add(new Body { X = x, Y = y, Age = 3, Life = 10, Species = sp, Mass = mass }); b.Reserve = mass * 0.1f; return b; }
     // 记一样地上的东西：亲见 via 空；听说 via = {说的人}

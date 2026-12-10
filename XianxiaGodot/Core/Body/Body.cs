@@ -72,7 +72,7 @@ namespace Xianxia.Body
 
         // ---------- 动作与体力（3a） ----------
         public Xianxia.Act.Queue Queue = new Xianxia.Act.Queue();   // 行动队列（由 Core/Will 排，3b）
-        public float Fatigue, Sleepy;                 // 疲劳、困倦（0..1）
+        public float Fatigue, Sleepy;                 // 疲劳（0..1）、困倦（醒 16 小时为 1，欠睡可超过 1）
         public (int by, int thing, double at) Tug = (0, 0, -1);   // 最近一次被拉：谁、拉哪件、何时（秒）
         public double TugFelt = -1;                   // 本体感已报到哪次
         public float Worked;                          // 本月动作额外做功折成的可消化物 kg（Metabolize 并入当月需要）

@@ -16,6 +16,8 @@ namespace Xianxia.Rules
         public double Released, ToAir;             // 热账（kJ）
         public int HotMinutes;
         const float BurnFrac = 0.02f, BurnMin = 0.002f;   // 每分钟烧掉可燃成分的比例 + 最少量
+        // 敞着烧完 kg 可燃物要多久（秒）：dm/dt = −(BurnFrac·m + BurnMin) 每分钟的解
+        public static double BurnSec(float kg) => kg <= 0 ? 0 : 60 * Math.Log(1 + BurnFrac * kg / BurnMin) / BurnFrac;
         const float KeepSelf = 0.4f, ToNear = 0.4f;        // 放出的热：留自己 / 给邻近 / 其余散空气
         const float CoolK = 0.01f;                         // 每分钟向空气散掉温差的比例
         const float Latent = 2260;                         // 水的汽化热 kJ/kg

@@ -18,8 +18,8 @@ namespace Xianxia.Life
                     for (int i = y * WorldField.GW, e = i + WorldField.GW; i < e; i++)
                     {
                         _wg[i] = Land(i) ? 1 : 0;
-                        float g = E[i] * Germ; if (g <= 0) { _go[i] = 0; continue; }
-                        float stay = g * (1 - sp.Disperse); E[i] -= stay; M[i] += stay;
+                        float g = E[i] * Germ * Ground[i]; if (g <= 0) { _go[i] = 0; continue; }   // 种子要见光才萌发（冠下红光/远红光比低、苗也活不成）：比例 × 落到地面的光；不萌发的留在土里（照常慢慢烂）
+                        float stay = g * (1 - sp.Disperse); E[i] -= stay; M[i] += stay; Reach[s][i] += sp.EdibleFrac * stay;
                         _go[i] = g - stay;
                     }
                 });
@@ -77,7 +77,7 @@ namespace Xianxia.Life
                     float im = _inM[i]; if (im <= 0) continue;
                     float b = Math.Max(0, M[i] + E[i]), nm = b + im;
                     C[i] = (C[i] * b + _inC[i]) / nm; G[i] = (G[i] * b + _inG[i]) / nm; Z[i] = (Z[i] * b + _inZ[i]) / nm;
-                    dst[i] += im; Q[i] += _inQ[i];
+                    dst[i] += im; Q[i] += _inQ[i]; if (Sp[s].Plant && dst == M) Reach[s][i] += Sp[s].EdibleFrac * im;
                 }
             });
         }

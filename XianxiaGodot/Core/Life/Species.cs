@@ -15,11 +15,16 @@ namespace Xianxia.Life
         public int Id; public string Name; public Feed Feed;
         public float Fiber, Sugar, Fat, Protein, WaterRatio, EdProtein;     // 干身体配比；每 kg 干身体带多少 kg 水
         public float DigFiber, DigSugar = 0.8f, DigFat = 0.9f, DigProtein = 0.9f;   // 吃的一方：每 kg 干料的各成分折多少 kg 能量
-        public float Height, LeafK, MaintK;             // 高度（遮光层次）；叶量系数（叶面积指数 / 每 m² 干重 kg：树的干重多是木头，叶约占 2–5 %，比叶面积 5–20 m²/kg → 0.25–0.4；灌木约 2）；维持耗能系数
+        // 高度（遮光层次）；叶量系数 LeafK = 叶占整株（含根）干重比 LMF × 比叶面积 SLA（m²/kg）（Poorter 2012 LMF；Wright 2004 SLA）：
+        //   草 0.3×20=6、野谷 0.3×25≈8、块根 0.25×20=5（块根占重多）、灌木 0.1×10=1、果树 0.03×13≈0.4、松 0.05×5=0.25、阔叶 0.03×13≈0.4；维持耗能系数
+        // MaintK：维持呼吸 = MaintK × 湿重 × 个体重^-0.25 /月。植物 0.06：草约 1.4 %/天（20 °C 时叶、细根维持呼吸 0.01–0.03 g/g/天，Amthor 2000；Ryan 1991），
+        //   大树因多是死心材按个体重^-0.25 折到约 0.06 %/天；动物 0.5：Kleiber 基础代谢 70 kcal·W^0.75/天 ≈ 0.5 kg 可消化干物·kg^0.75/月（只算基础，大兽活动另由动作做功记）
+        public float Height, LeafK, MaintK, Lmf = 0.3f;   // …；Lmf：叶占整株干重比（被啃掉的叶按它折成少了几成叶）
+        public float CrownLAI = 2.5f;                   // 冠内（盖住处）叶面积指数：草地 ≈2.5、灌丛 ≈2.6、温带阔叶林 ≈5、针叶林 ≈5.5、果园 ≈4（Asner 2003 全球 LAI 汇编）
         public float Adult, LifeYr, MatureYr = 1; public bool Annual;
         public float Repro, Disperse; public int SeasonFrom = 1, SeasonTo = 12, Litter = 1;
         public float TOpt, TWidth, WetOpt = 0.5f;
-        public float EdibleFrac, EdFiber = 0.2f;        // 植株能被啃的比例；种子/果/块根干料里纤维占比（其余是糖）
+        public float EdibleFrac, EdFiber = 0.2f;        // 植株能被啃的比例（平衡时；草：温带草地根冠比 2–4，地上约 1/4–1/3，取 0.3（Mokany 2006））；种子/果/块根干料里纤维占比（其余是糖）
         public bool Big, Aquatic;
         public float EyeK = 1, EarK = 1, NoseK = 1;    // 2a：感官灵敏度（人 = 1）
         public int[] Eats = Array.Empty<int>(); public float Attack, Handle; public int Range = 5;   // 饱和捕食；大动物够得着的半径（格）
@@ -38,13 +43,13 @@ namespace Xianxia.Life
 
         public static readonly Species[] All =
         {
-            new Species { Name = "草",     Feed = Feed.Photo, Fiber = 0.73f, Sugar = 0.24f, Fat = 0.03f, WaterRatio = 2.3f, Height = 0.5f, LeafK = 15f,  MaintK = 0.01f, Adult = 0.05f, LifeYr = 3,   Repro = 0.1f,  Disperse = 0.3f,  SeasonFrom = 6, SeasonTo = 9,  TOpt = 18, TWidth = 10, WetOpt = 0.4f,  EdibleFrac = 0.6f },
-            new Species { Name = "野谷",   Feed = Feed.Photo, Fiber = 0.75f, Sugar = 0.22f, Fat = 0.03f, EdProtein = 0.12f, WaterRatio = 1.5f, Height = 1f,   LeafK = 20f,  MaintK = 0.01f, Adult = 0.1f,  LifeYr = 1, Annual = true, Repro = 0.4f, Disperse = 0.2f, SeasonFrom = 7, SeasonTo = 10, TOpt = 20, TWidth = 12, EdibleFrac = 0.3f, EdFiber = 0.15f },
-            new Species { Name = "块根",   Feed = Feed.Photo, Fiber = 0.5f,  Sugar = 0.47f, Fat = 0.03f, WaterRatio = 2.3f, Height = 0.6f, LeafK = 15f,  MaintK = 0.01f, Adult = 0.5f,  LifeYr = 2,   Repro = 0.3f,  Disperse = 0.05f, SeasonFrom = 8, SeasonTo = 10, TOpt = 17, TWidth = 9, WetOpt = 0.6f, EdibleFrac = 0.2f, EdFiber = 0.1f },
-            new Species { Name = "灌木",   Feed = Feed.Photo, Fiber = 0.9f,  Sugar = 0.08f, Fat = 0.02f, WaterRatio = 1f,   Height = 2f,   LeafK = 2f,   MaintK = 0.01f, Adult = 20,    LifeYr = 20,  Repro = 0.1f,  Disperse = 0.1f,  SeasonFrom = 8, SeasonTo = 9,  TOpt = 15, TWidth = 12, EdibleFrac = 0.1f },
-            new Species { Name = "果树",   Feed = Feed.Photo, Fiber = 0.92f, Sugar = 0.07f, Fat = 0.01f, WaterRatio = 0.8f, Height = 6f,   LeafK = 0.4f,   MaintK = 0.01f, Adult = 300,   LifeYr = 60,  Repro = 0.15f, Disperse = 0.05f, SeasonFrom = 8, SeasonTo = 10, TOpt = 18, TWidth = 10, EdibleFrac = 0.02f },
-            new Species { Name = "松",     Feed = Feed.Photo, Fiber = 0.95f, Sugar = 0.03f, Fat = 0.02f, WaterRatio = 0.7f, Height = 15f,  LeafK = 0.25f, MaintK = 0.01f, Adult = 800,   LifeYr = 200, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 8,  TWidth = 14, WetOpt = 0.35f, EdibleFrac = 0.01f },
-            new Species { Name = "阔叶树", Feed = Feed.Photo, Fiber = 0.96f, Sugar = 0.03f, Fat = 0.01f, WaterRatio = 0.8f, Height = 20f,  LeafK = 0.4f,   MaintK = 0.01f, Adult = 1000,  LifeYr = 150, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 16, TWidth = 10, WetOpt = 0.55f, EdibleFrac = 0.01f },
+            new Species { Name = "草",     Feed = Feed.Photo, Fiber = 0.73f, Sugar = 0.24f, Fat = 0.03f, WaterRatio = 2.3f, Height = 0.5f, LeafK = 6f,   MaintK = 0.06f, Adult = 0.05f, LifeYr = 3,   Repro = 0.1f,  Disperse = 0.3f,  SeasonFrom = 6, SeasonTo = 9,  TOpt = 18, TWidth = 10, WetOpt = 0.4f,  EdibleFrac = 0.3f },
+            new Species { Name = "野谷",   Feed = Feed.Photo, Fiber = 0.75f, Sugar = 0.22f, Fat = 0.03f, EdProtein = 0.12f, WaterRatio = 1.5f, Height = 1f,   LeafK = 8f,   MaintK = 0.06f, Adult = 0.1f,  LifeYr = 1, Annual = true, Repro = 0.4f, Disperse = 0.2f, SeasonFrom = 7, SeasonTo = 10, TOpt = 20, TWidth = 12, EdibleFrac = 0.3f, EdFiber = 0.15f },
+            new Species { Name = "块根",   Feed = Feed.Photo, Fiber = 0.5f,  Sugar = 0.47f, Fat = 0.03f, WaterRatio = 2.3f, Height = 0.6f, Lmf = 0.25f, LeafK = 5f,   MaintK = 0.06f, Adult = 0.5f,  LifeYr = 2,   Repro = 0.3f,  Disperse = 0.05f, SeasonFrom = 8, SeasonTo = 10, TOpt = 17, TWidth = 9, WetOpt = 0.6f, EdibleFrac = 0.2f, EdFiber = 0.1f },
+            new Species { Name = "灌木",   Feed = Feed.Photo, Fiber = 0.9f,  Sugar = 0.08f, Fat = 0.02f, WaterRatio = 1f,   Height = 2f,   Lmf = 0.1f, LeafK = 1f, CrownLAI = 2.6f, MaintK = 0.06f, Adult = 20,    LifeYr = 20,  Repro = 0.1f,  Disperse = 0.1f,  SeasonFrom = 8, SeasonTo = 9,  TOpt = 15, TWidth = 12, EdibleFrac = 0.1f },
+            new Species { Name = "果树",   Feed = Feed.Photo, Fiber = 0.92f, Sugar = 0.07f, Fat = 0.01f, WaterRatio = 0.8f, Height = 6f,   Lmf = 0.03f, LeafK = 0.4f, CrownLAI = 4, MaintK = 0.06f, Adult = 300,   LifeYr = 60,  Repro = 0.15f, Disperse = 0.05f, SeasonFrom = 8, SeasonTo = 10, TOpt = 18, TWidth = 10, EdibleFrac = 0.02f },
+            new Species { Name = "松",     Feed = Feed.Photo, Fiber = 0.95f, Sugar = 0.03f, Fat = 0.02f, WaterRatio = 0.7f, Height = 15f,  Lmf = 0.05f, LeafK = 0.25f, CrownLAI = 5.5f, MaintK = 0.06f, Adult = 800,   LifeYr = 200, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 8,  TWidth = 14, WetOpt = 0.35f, EdibleFrac = 0.01f },
+            new Species { Name = "阔叶树", Feed = Feed.Photo, Fiber = 0.96f, Sugar = 0.03f, Fat = 0.01f, WaterRatio = 0.8f, Height = 20f,  Lmf = 0.03f, LeafK = 0.4f, CrownLAI = 5, MaintK = 0.06f, Adult = 1000,  LifeYr = 150, Repro = 0.05f, Disperse = 0.05f, SeasonFrom = 9, SeasonTo = 10, TOpt = 16, TWidth = 10, WetOpt = 0.55f, EdibleFrac = 0.01f },
             new Species { Name = "鱼",     Feed = Feed.Plankton, Fiber = 0.1f, Sugar = 0.1f, Fat = 0.2f, Protein = 0.6f, WaterRatio = 3f,  MaintK = 0.5f, Adult = 1,  LifeYr = 4,  Disperse = 0.1f, TOpt = 15, TWidth = 10, Aquatic = true },
             new Species { Name = "兔", IntakeK = 2.0f, EarK = 3, NoseK = 10,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.06f, Protein = 0.65f, WaterRatio = 1.9f, MaintK = 0.5f, Adult = 2,  LifeYr = 3,  Disperse = 0.1f, TOpt = 12, TWidth = 15, DigFiber = 0.4f, Eats = new[] { Grass, Grain, Tuber, Shrub }, Attack = 0.25f, Handle = 0.05f },
             new Species { Name = "鹿", IntakeK = 0.9f, EarK = 3, NoseK = 20,      Feed = Feed.Graze, Fiber = 0.23f, Sugar = 0.06f, Fat = 0.15f, Protein = 0.56f, WaterRatio = 2.3f, MaintK = 0.5f, Adult = 80, LifeYr = 15, MatureYr = 2, SeasonFrom = 5, SeasonTo = 5, TOpt = 10, TWidth = 18, DigFiber = 0.5f, Big = true, Eats = new[] { Grass, Shrub, Fruit, Broad }, Attack = 0.05f, Handle = 0.02f },

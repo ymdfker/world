@@ -60,7 +60,20 @@ namespace Xianxia.Volition
             int seen = me.Witnesses(p.Other, tick);
             float loss = p.Kill ? 1 : LossOf(me, p.Other, p.Get);
             float hit = Expect(me, p.Other, Effect.Harm, seen > 0, win < 0.5f, tick, loss);
-            return hit * (1 - win) * me.P.HarmCost + seen * me.P.HarmCost * me.P.Horizon / (Mind.PriorN + 2);
+            return hit * (1 - win) * me.P.HarmCost + seen * me.P.HarmCost * me.P.Horizon / (Mind.PriorN + 2) + Avenge(me, p.Other, loss, mine, tick);
+        }
+        // 苦主的血亲（我记得的、还活着的）：他们失去的是 亲缘 × 苦主所失；各自替他算一遍「让 / 找我算账」（同 SimHarm，用他们的损失），
+        //   找上来的 × 我打不过他的概率 × 挨打。不另设规则：就是把「别人也趋利避害、也看重血亲」用在苦主的亲人身上
+        public static float Avenge(Will me, int victim, float loss, float mine, long tick)
+        {
+            float d = 0;
+            foreach (var (id, r) in me.KinOf(victim))
+            {
+                var his = Seen(me, id); float pw = Win(his.F, mine), l = r * loss;
+                float fight = Soft(me.P, -(1 - pw) * (l + me.P.HarmCost), -l);   // 同 SimHarm：让 = 再失一回，打 = 打输了照失还挨打
+                d += fight * (1 - Win(mine, his.F)) * me.P.HarmCost;
+            }
+            return d;
         }
 
         // 记得他开过几窍（修为看不见；只有探查、听说才知道）→ 0..1
