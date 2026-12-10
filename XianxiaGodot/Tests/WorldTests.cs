@@ -110,11 +110,26 @@ public static class WorldTests
         // 每年：人吃进的蛋白（kg，含草木里的那点）、被打死的鹿（按死因）
         var lastPro = new System.Collections.Generic.Dictionary<int, float>(); double proYr = 0; var deadDeer = new System.Collections.Generic.HashSet<int>();
         wd.OnSlice += (w, now) => { foreach (var b in w.People) { lastPro.TryGetValue(b.Id, out var e0); if (b.EatenPro < e0) proYr += e0; lastPro[b.Id] = b.EatenPro; } };
+        // 选了哪类新动作（人）：捉、扔、跑近打、走近打（按对象：兽 / 人）、跑开
+        var chose = new System.Collections.Generic.Dictionary<string, int>();
+        Xianxia.Volition.Will.OnChose = (w, p, now) =>
+        {
+            string k = null; var o = p.Other != 0 ? w.Body(p.Other) : null; string who = o == null ? "" : o.Species < 0 ? "人" : Species.All[o.Species].Name;
+            bool run = p.Acts.Exists(a => a.Verb == Xianxia.Act.Verb.Walk && a.V > Xianxia.Act.Verbs.WalkV);
+            if (p.Acts.Exists(a => a.Verb == Xianxia.Act.Verb.Catch)) k = "捉";
+            else if (p.Acts.Exists(a => a.Verb == Xianxia.Act.Verb.Throw)) k = "扔" + who;
+            else if (p.Kill) k = (run ? "跑打" : "走打") + who;
+            else if (run) k = "跑";
+            if (k == null) return; if (w.B.Species >= 0) k = Species.All[w.B.Species].Name + k;
+            lock (chose) { chose.TryGetValue(k, out var n); chose[k] = n + 1; }
+        };
         wd.Run(years * 12, w =>
         {
             var s = w.H.Years.Last();
             var dd = w.Bs.All.Where(b => b.Species == Species.Deer && !b.Alive && !deadDeer.Contains(b.Id)).ToList(); foreach (var b in dd) deadDeer.Add(b.Id);
-            Console.WriteLine($"  鹿活{w.Bs.All.Count(b => b.Alive && b.Species == Species.Deer)} 本年鹿死[{string.Join(",", dd.GroupBy(b => b.Cause ?? "-").Select(g => g.Key + g.Count()))}] 人吃蛋白{proYr:F0}kg"); proYr = 0;
+            Console.WriteLine($"  鹿活{w.Bs.All.Count(b => b.Alive && b.Species == Species.Deer)} 本年鹿死[{string.Join(",", dd.GroupBy(b => b.Cause ?? "-").Select(g => g.Key + g.Count()))}] 人吃蛋白{proYr:F0}kg 捉兔{Xianxia.Act.Work.Caught[Species.Rabbit]} 捉鱼{Xianxia.Act.Work.Caught[Species.Fish]} 扔{Xianxia.Act.Work.Throws}中{Xianxia.Act.Work.ThrowHits} 人死因[{string.Join(",", w.H.Events.Where(e => e.Kind == "死" && e.Tick > w.W.Tick - 12).GroupBy(e => e.Text).Select(g => g.Key + g.Count()))}]"); proYr = 0;
+            lock (chose) { Console.WriteLine("  选 " + string.Join(" ", chose.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + ":" + kv.Value))); chose.Clear(); }
+            System.Array.Clear(Xianxia.Act.Work.Caught); Xianxia.Act.Work.Throws = Xianxia.Act.Work.ThrowHits = 0;
             Console.WriteLine($"{w.Summary(s)} {t.Elapsed.TotalSeconds:F0}s(想{w.ThinkSec:F0} 钟{w.ClockSec:F0} 片{w.Slices})");
             t.Restart(); w.H.Save(outp);
         });
@@ -192,7 +207,7 @@ public static class WorldTests
             }
             var ppl = wd.People.ToList();
             T.True(ppl.Count >= 60 && ppl.Any(b => b.Age < 5) && ppl.Any(b => b.Age > 45) && ppl.Count(b => b.Female) > 10, "男女老少");
-            T.True(ppl.All(b => wd.Ms.Of(b).Recipes.Count() == 2), "祖传两条做法（生火、皮衣），不给种谷");
+            T.True(ppl.All(b => wd.Ms.Of(b).Recipes.Count() == 4 && !wd.Ms.Of(b).Recipes.Any(r => r.Outcome.StartsWith("Biota"))), "祖传四条做法（生火、皮衣、打猎、采集；设计 §开局知识），不给种谷");
         });
         T.Case("4a·4/5/6 一月：守恒、同种子同历史、历史写得出读得回", () =>
         {

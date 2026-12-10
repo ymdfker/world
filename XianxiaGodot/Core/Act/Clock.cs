@@ -67,14 +67,19 @@ namespace Xianxia.Act
             }
             Now = until;
             foreach (var b in B.All) if (b.Alive && b.Queue.Count == 0) Sync(b, until);
-            // 睡、歇这类可分的长事跨过 until：把做到 until 的那段先算上（睡着的就是真睡了这么久），余下的留在队首接着做；
+            // 睡、歇、走这类可分的长事跨过 until：把做到 until 的那段先算上（睡着的就是真睡了这么久），余下的留在队首接着做；
             //   这样中途被叫醒、或想事换了方案，已睡的照样算数（原先一件长觉要整件做完才记，被换掉就白等、困照涨）
             foreach (var b in B.All)
             {
                 if (!b.Alive || b.Queue.Count == 0) continue;
                 var q = b.Queue; var a = q.Head;
-                if (!q.Begun || q.Start >= until || a.Verb != Verb.Sleep) continue;
+                if (!q.Begun || q.Start >= until || a.Verb != Verb.Sleep && a.Verb != Verb.Walk) continue;
                 Sync(b, q.Start);
+                if (a.Verb == Verb.Walk)
+                {   // 走在半路：挪到此刻该在的那一点，余下的路留在队首接着走（别人这会儿看见、够得着的是路上的他）
+                    Now = until; Verbs.WalkPart(this, b, a, until - q.Start); BodyRules.Flush(b, W); Synced(b, until);
+                    continue;
+                }
                 if (a.Verb == Verb.Sleep && !b.Asleep) { q.Drop(1); q.Done = q.Start; q.Start = Queue.NotYet; Synced(b, q.Done); Sync(b, until); continue; }   // 已被弄醒：这觉到此为止
                 double dt = Math.Min(until - q.Start, a.Sec);
                 Stamina.Idle(b, dt); BodyRules.Flush(b, W);

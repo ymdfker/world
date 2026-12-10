@@ -5,8 +5,8 @@ using Xianxia.Rules;
 
 namespace Xianxia.Act
 {
-    public enum Verb : byte { Wait, Walk, Take, Put, Give, Force, Dig, Pile, Place, Eat, Drink, Feed, Speak, Swear, Write, Read, Sleep, Wear, Doff, Mate }
-    public enum Mode : byte { None, Strike, Press, Rub, Pull }
+    public enum Verb : byte { Wait, Walk, Take, Put, Give, Force, Dig, Pile, Place, Eat, Drink, Feed, Speak, Swear, Write, Read, Sleep, Wear, Doff, Mate, Throw, Catch }
+    public enum Mode : byte { None, Strike, Press, Rub, Pull, Throw }
 
     // 用力：方式、大小（N）、速度（m/s，磨、拉的相对速度）、时长（s）
     public struct Push
@@ -40,9 +40,11 @@ namespace Xianxia.Act
         public Verb Verb; public Push Push;
         public Thing Target, Tool; public Xianxia.Body.Body Other; public int Fx, Fy; public float X, Y;
         public object Said; public float Db = 60;
-        public int Prey;                   // 动物吃：啃哪一物种（Species 下标；Verbs.Graze）
+        public int Prey;                   // 动物吃：啃哪一物种（Species 下标；Verbs.Graze）；捉：捉哪一种（兔、鱼）
+        public float V;                    // 走：选的速度 m/s（0 = 平常步速 WalkV）；跑是同一个动作选得快
+        public int Cell = -1;              // 捉：在哪一大格的小生物里捉
         public double Sec;                 // 这一件要多久（排队时由 Work 按物理估；中止时截短）
-        public bool Same(Act o) => Verb == o.Verb && Target == o.Target && Tool == o.Tool && Other == o.Other && Fx == o.Fx && Fy == o.Fy && X == o.X && Y == o.Y && Said == o.Said && Prey == o.Prey && Push.Same(o.Push) && Sec == o.Sec;
+        public bool Same(Act o) => Verb == o.Verb && Target == o.Target && Tool == o.Tool && Other == o.Other && Fx == o.Fx && Fy == o.Fy && X == o.X && Y == o.Y && Said == o.Said && Prey == o.Prey && V == o.V && Cell == o.Cell && Push.Same(o.Push) && Sec == o.Sec;
 
         public static Act Wait(Xianxia.Body.Body b, double sec) => b.Queue.Add(new Act { Verb = Verb.Wait, Sec = sec });
     }

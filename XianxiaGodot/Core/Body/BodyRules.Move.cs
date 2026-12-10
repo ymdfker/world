@@ -43,10 +43,10 @@ namespace Xianxia.Body
                         Traces.Leave(s, new Trace { Fx = fx, Fy = fy, Is = Stuff.Print, Depth = depth, Size = 0.3f * Sense.Organs.Size(b) / 1.7f, Src = b.Id, SrcKind = b.Species, Dx = ux, Dy = uy, Tick = w.Tick });
                 }
             }
-            var from = (b.X, b.Y);
+            var from = (x0, y0);   // 记忆里身体的位置一律按米（同看见身体时记的 Mx/My）；原先这里给大格坐标 → 听见脚步的人把他记到原点附近，猎他时往 (0,0) 走
             b.X = x; b.Y = y;
             if (d > 0) Emit(b, w, new Signal { X = x1, Y = y1, Sound = StepDb + 10 * MathF.Log10(Math.Max(0.01f, b.Mass / QiRules.BodyMass)), Show = Sense.Organs.Size(b),
-                What = new Change { Of = Subject.Body, Id = b.Id, Prop = "X,Y", From = from, To = (x, y) } });
+                What = new Change { Of = Subject.Body, Id = b.Id, Prop = "X,Y", From = from, To = (x1, y1) } });
         }
 
         // 说话：words 是什么由说的人定（世界不解释）。2b：可以是一条事实（Cognition.Fact，可为假）或一条做法（Cognition.Recipe）

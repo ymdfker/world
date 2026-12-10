@@ -45,7 +45,7 @@ namespace Xianxia.Volition
         public static float KinHurt(Will w, Plan p)
         {
             if (p.Other == 0) return 0; float r = w.Relate(p.Other); if (r <= 0) return 0;
-            bool force = false; foreach (var a in p.Acts) if (a.Verb == Verb.Force && a.Other != null && (a.Push.Mode == Mode.Pull || a.Push.Mode == Mode.Strike)) { force = true; break; }
+            bool force = false; foreach (var a in p.Acts) if (a.Other != null && (a.Verb == Verb.Force && (a.Push.Mode == Mode.Pull || a.Push.Mode == Mode.Strike) || a.Verb == Verb.Throw)) { force = true; break; }
             if (!force) return 0;
             return r * p.P * (p.Kill ? 1 : Others.LossOf(w, p.Other, p.Get));
         }

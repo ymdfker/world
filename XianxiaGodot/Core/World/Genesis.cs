@@ -25,7 +25,7 @@ namespace Xianxia.Worlds
 
     public sealed partial class World
     {
-        public static readonly string[] LoreKeep = { "Burning=True", "Warm=True" };   // 祖传做法里保留的（种谷不给）
+        public static readonly string[] LoreKeep = { "Burning=True", "Warm=True", "持:Protein", "持:Sugar" };   // 祖传做法里保留的：生火、皮衣、打猎、采集（种谷不给；设计 §开局知识）
 
         public static World Genesis(int seed, GenesisParams gp = null)
         {

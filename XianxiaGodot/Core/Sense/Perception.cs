@@ -171,6 +171,7 @@ namespace Xianxia.Sense
         public const float RipeSeen = 0.2f;      // 一格摘得下这么多干重 kg 才看得出「有吃的」
         public const float PatchSize = 2;        // 一丛草木 / 一片水看起来的大小（m）
         public static readonly int FleshLooks = (int)Comp.Protein;   // 皮肉主成分
+        static readonly int[] Game = { Xianxia.Life.Species.Rabbit, Xianxia.Life.Species.Fish };
         static void SeeLand(Scene sc, Body me, float eye, float mx, float my, List<Percept> into)
         {
             var w = sc.W; var L = w.Biota; int cx = (int)me.X, cy = (int)me.Y; float cm = WorldField.CellMeters;
@@ -191,6 +192,13 @@ namespace Xianxia.Sense
                     float ripe = L != null ? L.Ripe(i) : 0;
                     if (ripe >= RipeSeen || here)
                         into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Ripe", To = ripe >= RipeSeen ? ripe : 0f }, Looks = ripe >= RipeSeen ? (int)Comp.Sugar : -1 });
+                    if (L != null)   // 兔、鱼（按格记量的小生物）：看得出这格有几只（至少一只成体才看得出；脚下的总知道）
+                        foreach (int gs in Game)
+                        {
+                            bool can = Xianxia.Life.Species.All[gs].Aquatic ? L.Wet(i) : L.Land(i); if (!can) continue;
+                            float n = Xianxia.Act.Work.Count(L, gs, i);
+                            if (n >= 1 || here) into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = gs == Xianxia.Life.Species.Fish ? "Fish" : "Rabbit", To = n >= 1 ? n : 0f } });
+                        }
                     if (w.Water != null && (w.Water.Surf[i] >= BodyRules.RiverM3 || here))   // 脚下这格有没有水总看得出（记得的水干了，走到跟前就知道）
                         into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Water", To = w.Water.Surf[i] >= BodyRules.RiverM3 } });
                 }

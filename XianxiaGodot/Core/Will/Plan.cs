@@ -67,7 +67,11 @@ namespace Xianxia.Volition
                 else if (f.Of == Subject.Cell && g.Food && w.B.Species < 0 && w.Edible((Comp)c) > 0)
                 { var pk = Pick(w, f, p); if (pk != null) all.Add(pk); }
                 else if (f.Of == Subject.Body && g.Food && f.Id != w.B.Id && (w.B.Species < 0 || Array.IndexOf(Xianxia.Life.Species.All[w.B.Species].Eats, w.KindOf(f.Id)) >= 0) && w.Edible((Comp)c) > 0)   // 兽只猎食谱里那几种（牙、肠胃认的）；鹿不吃鹿
-                { var h = Hunt(w, f, p, (Comp)c); if (h != null) all.Add(h); }
+                {   // 走近打 / 跑近打 / 隔着扔：同一个活物几种打法，各按物理算把握、耗时、做功，打分去挑
+                    var h = Hunt(w, f, p, (Comp)c, 0); if (h != null) all.Add(h);
+                    var hr = Hunt(w, f, p, (Comp)c, Verbs.VMax(w.B)); if (hr != null && hr.Acts.Exists(a => a.Verb == Verb.Walk)) all.Add(hr);
+                    var ht = Hurl(w, f, p, (Comp)c); if (ht != null) all.Add(ht);
+                }
             }
             if (held != null)
             {   // 别人身上的：先按「把握 × 量」挑前 HeldCands 件再细算（拉、提议、许诺）
@@ -80,10 +84,11 @@ namespace Xianxia.Volition
                 }
             }
             if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) { Graze(w, all); Forage(w, all, tick); }
-            if (g.Food && w.B.Species < 0) Far(w, all, tick);
+            if (g.Food && w.B.Species < 0) { Far(w, all, tick); Catches(w, all, tick); }
             if (depth > 0)
                 foreach (var r in m.Recipes)
                 {
+                    if (r.Aimed) continue;   // 对着活物、草木用力的做法（打猎、采集）：由 Hunt / Hurl / Catches / Pick 照物理排，不是把手上那件变了
                     bool food = g.Food && w.FoodOutcome(r.Outcome);
                     if (r.Outcome != g.Want && !food) continue;
                     var sub = new List<Plan>();
@@ -180,14 +185,14 @@ namespace Xianxia.Volition
         {
             if (p.From != null && p.From.Of == Subject.Patch) return 7;
             if (p.Recipe != null) return 4; if (p.Kill) return 2; if (p.Other != 0) return 3;
-            foreach (var a in p.Acts) { if (a.Verb == Verb.Take) return 0; if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull) return 1; if (a.Verb == Verb.Eat) return 5; }
+            foreach (var a in p.Acts) { if (a.Verb == Verb.Catch) return 8; if (a.Verb == Verb.Take) return 0; if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull) return 1; if (a.Verb == Verb.Eat) return 5; }
             return 6;
         }
         static float NearKg(Plan p) => Near(p) * Math.Max(p.Get.Kg, p.Recipe != null ? 0.5f : 0);
         static bool Want(Will w, Goal g, Comp c) => g.Food ? w.Edible(c) > 0 : g.Want == "持:" + c;
 
         // 走到 (mx, my) 米处（够得着就不走）
-        static void WalkTo(Will w, Plan p, float mx, float my)
+        static void WalkTo(Will w, Plan p, float mx, float my, float v = 0)
         {
             float d = Will.Dist(w.Mx, w.My, mx, my);
             if (d <= 1) return;
@@ -206,8 +211,8 @@ namespace Xianxia.Volition
                     foreach (var t in worn) { if (load <= cap) break; p.Add(new A { Verb = Verb.Doff, Target = t, Sec = Verbs.HandSec }); p.Add(new A { Verb = Verb.Put, Target = t, Sec = Verbs.HandSec }); load -= t.Mass; }
                 }
             }
-            p.Add(new A { Verb = Verb.Walk, X = mx / WorldField.CellMeters, Y = my / WorldField.CellMeters, Sec = Verbs.WalkSecFor(w.B, load, mx / WorldField.CellMeters, my / WorldField.CellMeters) });
-            p.Joules += Verbs.WalkJ * w.B.Mass * d;
+            var wa = p.Add(new A { Verb = Verb.Walk, X = mx / WorldField.CellMeters, Y = my / WorldField.CellMeters, V = v, Sec = Verbs.WalkSecFor(w.B, load, mx / WorldField.CellMeters, my / WorldField.CellMeters, v) });
+            p.Joules += Verbs.CostJ(w.B, wa.Sec > 0 ? (float)(d / wa.Sec) : 0) * w.B.Mass * d;
         }
         static double EatSec(Thing t, float room, float meal)
         {
@@ -250,7 +255,7 @@ namespace Xianxia.Volition
         //   他挨了一下会怎样：替他算「走开 / 让 / 还手」（Others.Flee），走开了就只剩已经打上的那几下（够致死的血流在路上，他照样死）。
         //   原先：不拿家伙（身上有石片也空手打）；把握 = 比力气（那是扭打，不是打死）；一下就算到手
         public const int HuntMaxBlows = 60;    // 一个方案至多排一分钟的挥击（每下一件 1 s；没打死做完会重想再接着打——算力上的切分，不是规则）
-        static Plan Hunt(Will w, Fact f, float p, Comp c)
+        static Plan Hunt(Will w, Fact f, float p, Comp c, float v)
         {
             var o = w.Body(f.Id); if (o == null) return null;
             var (hx, hy) = w.PosOf(f.Id) ?? (f.X, f.Y);
@@ -260,7 +265,7 @@ namespace Xianxia.Volition
             foreach (var t in w.Held()) { if (t.Worn) continue; float dt = Work.Dose(mine, Stamina.Aim(w.B, 0), t, mass); if (dt > dose) { dose = dt; tool = t; } }
             int blows = (int)Math.Min(HuntMaxBlows, Math.Ceiling(1 / Math.Max(1e-6f, dose)));
             var pl = new Plan { Other = f.Id, From = f, Kill = true, Thing = tool, Dose = dose };
-            WalkTo(w, pl, hx, hy);
+            WalkTo(w, pl, hx, hy, v);
             for (int k = 0; k < blows; k++) pl.Add(new A { Verb = Verb.Force, Push = Push.Strike(mine), Other = o, Tool = tool, Sec = 1 });
             pl.Joules += mine * Work.Swing * blows;
             float flee = Others.Flee(w, f.Id, 1, dose);   // 挨了第一下就走开的概率
@@ -268,6 +273,72 @@ namespace Xianxia.Volition
             pl.P = p * (flee * Math.Min(1, dose) + stay) * 10 / (10 + d);
             pl.Get = new Lot { Kg = mass * 0.5f * w.Edible(c), Keep = 1, Id = 0 };
             return pl;
+        }
+        // 隔着扔（4a）：手上挑一件扔中占他致死量最多的（Work.ThrowDose × 中的概率）；离得远就先走到「一半能中」的距离（Work.HitP = ½ 处，由散布与他的身量定），
+        //   扔一下。把握 = 中 × 一下够不够要命（够不着致死量的那一下他带着伤走开）。扔出去的东西落在地上，过后看见了再捡
+        static Plan Hurl(Will w, Fact f, float p, Comp c)
+        {
+            var o = w.Body(f.Id); if (o == null) return null;
+            var (hx, hy) = w.PosOf(f.Id) ?? (f.X, f.Y);
+            float d = Will.Dist(w.Mx, w.My, hx, hy), mass = Others.MassOf(w, f.Id), r = Work.BodyR(mass), aim = Stamina.Aim(w.B, 0);
+            float d50 = r / MathF.Sqrt(2 * MathF.Log(2)) * aim / Work.AimRad;   // HitP(d50) = ½
+            Thing best = null; float bv = 0, bd = 0, dt = 0;
+            foreach (var t in w.Held())
+            {
+                if (t.Worn || t.Mass <= 0) continue;
+                float at = Math.Min(d, Math.Min(d50, Work.Range(Work.ReleaseV(w.B, t.Mass))));
+                float dose = Work.ThrowDose(w.B, t, mass), val = Work.HitP(at, r, aim) * Math.Min(1, dose);
+                if (val > bv) { bv = val; best = t; bd = dose; dt = at; }
+            }
+            if (best == null) return null;
+            var pl = new Plan { Other = f.Id, From = f, Kill = true, Thing = best };
+            if (d > dt) WalkTo(w, pl, hx + (w.Mx - hx) * dt / d, hy + (w.My - hy) * dt / d);
+            pl.Add(new A { Verb = Verb.Throw, Target = best, Other = o, Push = new Push { Mode = Mode.Throw, N = Stamina.Fmax(w.B), Sec = 1 }, Sec = Work.ThrowSec });
+            pl.Joules += Work.ArmJ(w.B);
+            pl.Dose = Work.HitP(dt, r, aim) * bd;
+            pl.P = p * Math.Min(1, pl.Dose);
+            pl.Get = new Lot { Kg = mass * 0.5f * w.Edible(c), Keep = 1, Id = 0 };
+            return pl;
+        }
+        // 捉小生物（4a）：记得哪几格看见过兔、鱼（Prop "Rabbit"/"Fish" = 几只），走去那格找一阵（Work.Catch）；
+        //   把握 = 记得多牢 × 一阵里至少捉到一只（泊松，速率 Work.CatchRate）；耗时按捉到即停的期望。只细算「到手 × 把握 / 耗时」最好的几格
+        public const int CatchCands = 3;
+        static readonly (string prop, int sp)[] Game = { ("Rabbit", Xianxia.Life.Species.Rabbit), ("Fish", Xianxia.Life.Species.Fish) };
+        static void Catches(Will w, List<Plan> all, long tick)
+        {
+            var m = w.M; if (w.World == null) return;
+            float aim = Stamina.Aim(w.B, 0);
+            var best = new List<(Fact f, int sp, double sec, float pc, float v)>();
+            foreach (var (prop, spi) in Game)
+            {
+                var sp = Xianxia.Life.Species.All[spi]; var missile = Work.Missile(w.B, w.World, spi);
+                float dry = sp.Adult * sp.DryFrac, kg = dry * (sp.Fiber * w.Edible(Comp.Fiber) + sp.Sugar * w.Edible(Comp.Sugar) + sp.Fat * w.Edible(Comp.Fat) + sp.Protein * w.Edible(Comp.Protein));
+                if (kg <= 0) continue;
+                foreach (var f in m.With(prop))
+                {
+                    if (f.Of != Subject.Cell || !(f.Value is float n) || n <= 0) continue;
+                    float rate = Work.CatchRate(w.B, spi, n, missile, aim); if (rate <= 0) continue;
+                    float pc = 1 - MathF.Exp(-rate * (float)PickSec); double sec = pc / rate;   // 捉到即停：期望用时 E[min(T, PickSec)]
+                    float p = Math.Min(1, m.Cur(f, tick)) * m.Belief(f), d = Will.Dist(w.Mx, w.My, f.X, f.Y);
+                    float v = kg * p * pc / (1 + (float)((d / Verbs.WalkV + sec) / 3600));
+                    if (best.Count < CatchCands || v > best[best.Count - 1].v)
+                    {
+                        best.Add((f, spi, sec, p * pc, v)); best.Sort((a, b) => b.v != a.v ? b.v.CompareTo(a.v) : a.f.Id.CompareTo(b.f.Id));
+                        if (best.Count > CatchCands) best.RemoveAt(best.Count - 1);
+                    }
+                }
+            }
+            foreach (var (f, spi, sec, pc, _) in best)
+            {
+                var sp = Xianxia.Life.Species.All[spi]; float dry = sp.Adult * sp.DryFrac;
+                var pl = new Plan { From = f, P = pc };
+                WalkTo(w, pl, (f.Id % WorldField.GW + 0.5f) * WorldField.CellMeters, (f.Id / WorldField.GW + 0.5f) * WorldField.CellMeters);
+                var a = pl.Add(new A { Verb = Verb.Catch, Prey = spi, Cell = f.Id, Push = new Push { Mode = Mode.Pull, Sec = 1 }, Sec = PickSec });
+                pl.Sec += sec - a.Sec;
+                pl.Joules += Verbs.CostJ(w.B, Verbs.WalkV) * w.B.Mass * Verbs.WalkV * (float)sec;
+                pl.Get = new Lot { Kg = dry * (sp.Fiber * w.Edible(Comp.Fiber) + sp.Sugar * w.Edible(Comp.Sugar) + sp.Fat * w.Edible(Comp.Fat) + sp.Protein * w.Edible(Comp.Protein)), Keep = w.KeepOfComp(Comp.Protein), Pro = dry * sp.Protein };
+                all.Add(pl);
+            }
         }
         // 草木（4a）：走到记得有吃的那格、拉（摘）一阵；到手按记得的量与手摘的快慢（吃在月末，同搭架「吃身上的」）
         public const double PickSec = 1800; public const float PickN = 16;

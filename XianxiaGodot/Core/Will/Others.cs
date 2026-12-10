@@ -63,7 +63,7 @@ namespace Xianxia.Volition
         {
             if (p.Other == 0) return 0;
             bool force = false;
-            foreach (var a in p.Acts) if (a.Verb == Verb.Force && a.Other != null && (a.Push.Mode == Mode.Pull || a.Push.Mode == Mode.Strike)) { force = true; break; }
+            foreach (var a in p.Acts) if (a.Other != null && (a.Verb == Verb.Force && (a.Push.Mode == Mode.Pull || a.Push.Mode == Mode.Strike) || a.Verb == Verb.Throw)) { force = true; break; }
             if (!force) return 0;
             var his = Seen(me, p.Other); float mine = now.F * p.Arm, win = Win(mine, his.F);
             int seen = me.Witnesses(p.Other, tick);

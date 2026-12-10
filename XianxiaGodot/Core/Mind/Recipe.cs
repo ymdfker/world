@@ -20,6 +20,7 @@ namespace Xianxia.Cognition
         public float Lag;                                     // 动手到出结果的秒（成的才学；滑动平均；0 不知）
         public bool Reuse;                                    // 结果是手上原有那件变了（晒、熏），不是多出一件
         public string Key => Act + "→" + Outcome;
+        public bool Aimed { get { foreach (var k in Conds.Keys) if (k.StartsWith("对:")) return true; return false; } }   // 对着活物、草木用力（打猎、采集），不是把手上那件变了
         public Recipe Copy() { var r = (Recipe)MemberwiseClone(); r.Conds = new Dictionary<string, float>(Conds); return r; }
         // 条件相似度：在场条件的强弱占全部条件强弱之比
         public float Match(ICollection<string> present) { float a = 0, s = 0; foreach (var kv in Conds) { s += kv.Value; if (present.Contains(kv.Key)) a += kv.Value; } return s <= 0 ? 1 : a / s; }
@@ -138,6 +139,10 @@ namespace Xianxia.Cognition
             ("Push=Rub F32 v1",    "Burning=True", new[] { "持:Fiber", "旁:干" }, 30, 3600),     // 生火：干木相搓（约 40 N、1 m/s）
             ("Push=Press F128 v0", "Biota=谷",     new[] { "持:Sugar", "旁:土湿", "旁:春" }, 30, 1),  // 种谷：春天把谷粒压进湿土
             ("Push=Press F16 v0",  "Warm=True",    new[] { "持:Fat", "持:Fiber", "旁:冷" }, 30, 1),   // 做皮衣：带脂兽皮裹紧身上
+            // 打猎：手持石（石片）挥击兽身（约 600 N 满力）→ 得肉；采集：手拉认得的可吃草木（约 16 N）→ 得块根、谷、果。
+            //   「对:」= 用力对着的是活物 / 草木（不是手上那件）：怎么走近、打几下、隔着扔、捉兔鱼、摘哪格由方案按物理排（Plan.Hunt/Hurl/Catches/Pick）
+            ("Push=Strike F512 v0", "持:Protein",  new[] { "持:Mineral", "对:兽" }, 30, 0),
+            ("Push=Pull F16 v0",    "持:Sugar",    new[] { "对:草木" }, 30, 0),
         };
         public static void Give(Mind m, long tick)
         {

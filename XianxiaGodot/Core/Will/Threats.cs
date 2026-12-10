@@ -97,9 +97,13 @@ namespace Xianxia.Volition
                 float n = MathF.Sqrt(dx * dx + dy * dy);
                 if (n > 0)
                 {
-                    var flee = new Plan(); float fx = Mx + dx / n * FleeM, fy = My + dy / n * FleeM;
-                    flee.Add(Verbs.Walk(B, fx / WorldField.CellMeters, fy / WorldField.CellMeters));
-                    flee.Joules = Verbs.WalkJ * B.Mass * FleeM; ps.Add(flee);
+                    float fx = Mx + dx / n * FleeM, fy = My + dy / n * FleeM;
+                    foreach (float v in new[] { 0, Verbs.VMax(B) })   // 走开 / 跑开：同一段路，快的费力（跑的耗能 Verbs.CostJ）
+                    {
+                        var flee = new Plan(); var a = flee.Add(Verbs.Walk(B, fx / WorldField.CellMeters, fy / WorldField.CellMeters, v));
+                        flee.Joules = Verbs.CostJ(B, a.Sec > 0 ? (float)(FleeM / a.Sec) : 0) * B.Mass * FleeM; ps.Add(flee);
+                        if (Verbs.VMax(B) <= Verbs.WalkV) break;
+                    }
                 }
                 var mb = Body(main);
                 if (mb != null)
