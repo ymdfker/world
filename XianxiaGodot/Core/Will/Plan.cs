@@ -206,15 +206,15 @@ namespace Xianxia.Volition
             p.Add(new A { Verb = Verb.Walk, X = mx / WorldField.CellMeters, Y = my / WorldField.CellMeters, Sec = Verbs.WalkSecFor(w.B, load, mx / WorldField.CellMeters, my / WorldField.CellMeters) });
             p.Joules += Verbs.WalkJ * w.B.Mass * d;
         }
-        static double EatSec(Thing t, float room)
+        static double EatSec(Thing t, float room, float meal)
         {
-            if (t == null || t.Mass <= 0) return 600; float d = t.Dry / t.Mass; float kg = d > 0 ? Math.Min(t.Mass, room / d) : t.Mass;
+            if (t == null || t.Mass <= 0) return 600; float d = t.Dry / t.Mass; float kg = Math.Min(meal, d > 0 ? Math.Min(t.Mass, room / d) : t.Mass);   // 一顿至多一胃
             return kg * (Verbs.SwallowSecPerKg * (1 - d) + Verbs.ChewSecPerKgDry * d);
         }
         static double EatSec(Thing t) { if (t == null || t.Mass <= 0) return 600; float d = t.Dry / t.Mass; return t.Mass * (Verbs.SwallowSecPerKg * (1 - d) + Verbs.ChewSecPerKgDry * d); }
         static void TakeEat(Will w, Plan p, Thing t, Goal g)
         {
-            if (g.Food && w.B.Species < 0) p.Add(new A { Verb = Verb.Eat, Target = t, Sec = EatSec(t, Xianxia.Body.BodyRules.GutRoom(w.B)) });   // 吃到胃装满为止
+            if (g.Food && w.B.Species < 0) p.Add(new A { Verb = Verb.Eat, Target = t, Sec = EatSec(t, Xianxia.Body.BodyRules.GutRoom(w.B), Xianxia.Body.BodyRules.MealKg(w.B)) });   // 吃一顿（一胃），余下的带着
         }
 
         // 地上的：走去、拿、（食物）吃

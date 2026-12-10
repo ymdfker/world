@@ -114,8 +114,10 @@ namespace Xianxia.Volition
         }
 
         // 定下一个方案（驱动或搭架调）：记下手上的试、拿、许的、问过的、哭着的
+        public static Action<Will, Plan, double> OnChose;   // 诊断
         public void Chose(Plan p, double now)
         {
+            OnChose?.Invoke(this, p, now);
             Chosen(p);
             _took = 0;
             foreach (var a in p.Acts) if (a.Verb == Verb.Take && p.From != null && p.From.Of == Xianxia.Sense.Subject.Thing) { _took = p.From.Id; _tookT = a.Target == null ? p.From.Id : -1; }

@@ -34,6 +34,18 @@ public static class WorldTests
                 var idle = ad.FirstOrDefault(b => b.Queue.Count == 0 && w.W.Matter.All.Where(t => t.At == Where.Body && t.Holder == b.Id).Sum(t => t.Digestible) < 0.1f);
                 if (idle != null) { var ww = w.Ws.Of(idle); var v = Xianxia.Volition.Vital.Of(idle); var pl = Xianxia.Volition.Chain.Plans(ww, Xianxia.Volition.Goal.Eat, 3, 12, w.W.Tick);
                   Console.WriteLine($"     闲人{idle.Id} 实事实{ww.M.With("Ripe").Count(f => f.Value is float r && r > 0)} 样{ww.M.With("Looks").Count} Tc{idle.Tc:F1} 候选{pl.Count}: " + string.Join(" | ", pl.Take(5).Select(x => $"{string.Join(";", x.Acts.Select(a => a.Verb + a.Push.Mode.ToString()))} P{x.P:F2} kg{x.Get.Kg:F2} s{x.Sec:F0} S{Xianxia.Volition.Predict.Score(ww, x, v, ww.MyStock(), w.W.Tick):F3}"))); } };
+            int fl = int.Parse(Arg(args, "fights", "0")); var fcnt = new System.Collections.Generic.Dictionary<string, int>(); int fshown = 0;
+            if (fl > 0) Xianxia.Volition.Will.OnChose = (w, p, now) => {
+                Xianxia.Act.Act fa = null; foreach (var a in p.Acts) if (a.Verb == Xianxia.Act.Verb.Force && a.Other != null && a.Other.Species < 0) fa = a;
+                if (fa == null || w.B.Species >= 0) return; var o = fa.Other;
+                float r = w.Relate(o.Id); bool sameG = wd.GroupOf(w.B.Id) == wd.GroupOf(o.Id);
+                string key = $"{(p.Kill ? "杀" : fa.Push.Mode.ToString())}/{(r > 0 ? "亲" : sameG ? "同群" : "外群")}/{(fa.Target?.Worn == true ? "穿" : fa.Target != null ? "物" : "-")}";
+                lock (fcnt) { fcnt.TryGetValue(key, out var n); fcnt[key] = n + 1; if (!key.StartsWith(Arg(args, "fkind", "")) || fshown++ >= fl) return; }
+                var v = Xianxia.Volition.Vital.Of(w.B); var st = w.MyStock();
+                float food = p.Get.Kg > 0 ? p.P * w.KeepValue(p.Get, 0) : 0, dg = Xianxia.Volition.Others.Danger(w, p, v, w.World.Tick), kh = Xianxia.Volition.Predict.KinHurt(w, p), th = w.ThreatRisk(p);
+                Console.WriteLine($"   斗@{now / 3600:F1}h {w.B.Id}(龄{w.B.Age:F0} 亏{w.B.Deficit:F1} 储{w.B.Reserve:F1} 伤{w.B.Bruise:F1} 力{Xianxia.Act.Stamina.Fmax(w.B):F0})→{o.Id}(龄{o.Age:F0} 力{Xianxia.Act.Stamina.Fmax(o):F0}) {key} 亲{r:F2} 物{fa.Target?.Id}:{fa.Target?.Mass:F1}kg可食{fa.Target?.Digestible:F1} P{p.P:F2} 得kg{p.Get.Kg:F1} 食值{food:F3} 险{dg:F3} 伤亲{kh:F3} 威{th:F3} Gain{p.Gain:F3} 分{p.Score:F3} 现{w.Current:F3} 斗中{w.Fighting(now)} 拉我{w.TugBy}"
+                    + " 队:" + string.Join(";", p.Acts.Select(a => a.Verb + "" + a.Push.Mode)) + $" Pr{v.Pr:F2}/Pn{v.Pn:F2} N{v.N:F1} R{v.R:F1} 饿{Xianxia.Volition.Vital.Starve(v, 1):F3} 蛋{Xianxia.Volition.Vital.ProtLack(v, 1):F3} 亲知{w.KinOf(o.Id).Count()} 得Keep{p.Get.Keep:F1} 存{st.Sum(x => x.Kg):F1}");
+            };
             int watch = int.Parse(Arg(args, "watch", "0")); int wsl = 0;
             if (watch > 0) wd.OnSlice += (w, now) => { var p = w.Bs.Get(watch); if (p == null || !p.Alive || wsl++ % int.Parse(Arg(args, "every", "10")) != 0) return; var ww = w.Ws.Of(p); var v = Xianxia.Volition.Vital.Of(p);
                 var ps = new System.Collections.Generic.List<string>();
@@ -43,7 +55,8 @@ public static class WorldTests
                 var t1 = System.Diagnostics.Stopwatch.StartNew(); wd.Month();
                 { var sc = new Xianxia.Sense.Scene(wd.W, wd.Bs.All); var me = wd.People.First(); var ps = Xianxia.Sense.Perception.Of(sc, me);
                   Console.WriteLine("  一人感知分布 " + string.Join(" ", ps.GroupBy(x => $"{x.By}/{(x.Trace != null ? "痕" : x.Body ? "身" : x.What?.Of.ToString() ?? "-")}{x.What?.Prop}").OrderByDescending(g => g.Count()).Take(8).Select(g => $"{g.Key}:{g.Count()}"))); }
-                { var sf = wd.W.Water.Surf; foreach (var (sx, sy) in wd.Sites) { int wc = 0; for (int yy = Math.Max(0, sy - 20); yy <= Math.Min(WorldField.GH - 1, sy + 20); yy++) for (int xx = Math.Max(0, sx - 20); xx <= Math.Min(WorldField.GW - 1, sx + 20); xx++) if (sf[WorldField.Idx(xx, yy)] >= BodyRules.RiverM3) wc++; Console.WriteLine($"  址{sx},{sy} ±200m 有水格{wc}"); } }
+                { var sf = wd.W.Water.Surf; foreach (var (sx, sy) in wd.Sites) { int wc = 0; for (int yy = Math.Max(0, sy - 20); yy <= Math.Min(WorldField.GH - 1, sy + 20); yy++) for (int xx = Math.Max(0, sx - 20); xx <= Math.Min(WorldField.GW - 1, sx + 20); xx++) if (sf[WorldField.Idx(xx, yy)] >= BodyRules.RiverM3) wc++; float rp = 0; int rc = 0; for (int yy = Math.Max(0, sy - 20); yy <= Math.Min(WorldField.GH - 1, sy + 20); yy++) for (int xx = Math.Max(0, sx - 20); xx <= Math.Min(WorldField.GW - 1, sx + 20); xx++) { float r0 = wd.L.Ripe(WorldField.Idx(xx, yy)); rp += r0; if (r0 >= Xianxia.Sense.Perception.RipeSeen) rc++; }
+                    Console.WriteLine($"  址{sx},{sy} ±200m 有水格{wc} 实{rp:F0}kg 可见格{rc}"); } }
                 foreach (var d in wd.Bs.All.Where(b => !b.Alive && b.Species < 0 && b.Cause == "thirst" && !_seenDead.Contains(b.Id)).Take(12))
                 {   _seenDead.Add(d.Id); var mm2 = wd.Ms.Of(d); var wf2 = mm2.With("Water").Where(f => f.Of == Xianxia.Sense.Subject.Cell && f.Value is bool b2 && b2).OrderBy(f => Xianxia.Volition.Will.Dist(f.X, f.Y, d.X * 10, d.Y * 10)).Take(3).ToList();
                     int nw = 0; float nd = 1e9f; for (int yy = 0; yy < WorldField.GH; yy++) for (int xx = 0; xx < WorldField.GW; xx++) if (wd.W.Water.Surf[WorldField.Idx(xx, yy)] >= BodyRules.RiverM3) { float dd = MathF.Sqrt(MathF.Pow((xx + 0.5f) * 10 - d.X * 10, 2) + MathF.Pow((yy + 0.5f) * 10 - d.Y * 10, 2)); if (dd < nd) nd = dd; if (dd < 200) nw++; }
@@ -52,6 +65,7 @@ public static class WorldTests
                 {   var mm = wd.Ms.Of(d); var wf = mm.With("Water").Where(f => f.Of == Xianxia.Sense.Subject.Cell && f.Value is bool bb && bb).ToList();
                     float dmin = wf.Count == 0 ? -1 : wf.Min(f => Xianxia.Volition.Will.Dist(f.X, f.Y, d.X * 10, d.Y * 10));
                     Console.WriteLine($"   渴死 {d.Id} 龄{d.Age:F0} 水事实{wf.Count} 最近{dmin:F0}m 困{d.Sleepy:F1} 储{d.Reserve:F1} Tc{d.Tc:F1} 队:{string.Join(",", d.Queue.Items.Take(4).Select(a => a.Verb + "" + a.Push.Mode + "/" + a.Sec.ToString("F0")))}"); }
+                lock (fcnt) { Console.WriteLine("  斗类 " + string.Join(" ", fcnt.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + ":" + kv.Value))); fcnt.Clear(); fshown = 0; }
                 Console.WriteLine("  死因 " + string.Join(",", wd.H.Events.Where(e => e.Kind == "死").GroupBy(e => e.Text).Select(g => g.Key + g.Count())) + " 事件 " + string.Join(",", wd.H.Events.GroupBy(e => e.Kind).Select(g => g.Key + g.Count())));
                 { var bb = wd.Bs.All.Where(b => b.Alive && b.Species >= 0).ToList(); if (bb.Count > 0) Console.WriteLine($"  兽{bb.Count} 均事实{bb.Average(b => wd.Ms.Of(b).Count):F0} 草地事实{bb.Average(b => wd.Ms.Of(b).With("Forage").Count()):F0} 样子{bb.Average(b => wd.Ms.Of(b).With("Looks").Count()):F0}"); }
                 int ppl = wd.People.Count(); double facts = wd.People.Average(b => (double)wd.Ms.Of(b).Count);

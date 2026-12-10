@@ -71,7 +71,7 @@ namespace Xianxia.Volition
                     float lose = Gain(_v, after, _stock, lot.Keep);   // 没了它少的
                     var his = Others.Seen(this, TugBy);
                     float hisLoss = Others.LossOf(this, TugBy, lot);
-                    float back = Others.Expect(this, TugBy, Effect.Harm, Witnesses(TugBy, tick) > 0, Others.Win(mine, his.F) < 0.5f, tick, hisLoss);
+                    float back = Others.SimHarm(this, TugBy, hisLoss);   // 我攥着不放时他还手不：替他算（同 Danger）
                     var hold = new Plan { Thing = t }; hold.Add(new A { Verb = Verb.Wait, Sec = 1 });
                     hold.Gain = -(1 - Others.Win(Stamina.GripK * mine * 0.7f, his.F)) * lose - back * (1 - Others.Win(mine, his.F)) * P.HarmCost;
                     ps.Add(hold);

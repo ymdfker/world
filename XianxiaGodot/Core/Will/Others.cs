@@ -59,7 +59,7 @@ namespace Xianxia.Volition
             var his = Seen(me, p.Other); float mine = now.F * p.Arm, win = Win(mine, his.F);
             int seen = me.Witnesses(p.Other, tick);
             float loss = p.Kill ? 1 : LossOf(me, p.Other, p.Get);
-            float hit = Expect(me, p.Other, Effect.Harm, seen > 0, win < 0.5f, tick, loss);
+            float hit = SimHarm(me, p.Other, loss);   // 他被我这样对待时怎么回应：替他算（印象是平常时候伤人的频率，不是挨打时还手的频率）
             return hit * (1 - win) * me.P.HarmCost + seen * me.P.HarmCost * me.P.Horizon / (Mind.PriorN + 2) + Avenge(me, p.Other, loss, mine, tick);
         }
         // 苦主的血亲（我记得的、还活着的）：他们失去的是 亲缘 × 苦主所失；各自替他算一遍「让 / 找我算账」（同 SimHarm，用他们的损失），
@@ -73,6 +73,15 @@ namespace Xianxia.Volition
                 float fight = Soft(me.P, -(1 - pw) * (l + me.P.HarmCost), -l);   // 同 SimHarm：让 = 再失一回，打 = 打输了照失还挨打
                 d += fight * (1 - Win(mine, his.F)) * me.P.HarmCost;
             }
+            // 不知道他爹娘是谁 ≠ 他没有爹娘：未长成的（GrowUp 岁前离不开养他的人）爹娘按在世算，身量按我所见的一般大人（同 Seen 的缺省）
+            if (me.M.Get(Subject.Body, victim, "Age")?.Value is int age && age < BodyRules.GrowUp)
+                foreach (var prop in new[] { "MotherId", "FatherId" })
+                {
+                    if (me.M.Get(Subject.Body, victim, prop) != null) continue;
+                    float hf = Stamina.F0 * MathF.Pow(me.B.Mass / 60, 2f / 3), pw = Win(hf, mine), l = 0.5f * loss;
+                    float fight = Soft(me.P, -(1 - pw) * (l + me.P.HarmCost), -l);
+                    d += fight * (1 - Win(mine, hf)) * me.P.HarmCost;
+                }
             return d;
         }
 

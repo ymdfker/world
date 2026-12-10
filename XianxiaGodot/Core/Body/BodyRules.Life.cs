@@ -16,6 +16,9 @@ namespace Xianxia.Body
         // 肠胃物理：胃装得下的 ∝ 体重，一个月排空次数有限 → 每月最多吞下 GutK × 体重 kg 干食；吞不下的留在世界里，没有「不饿」的意志。
         //   人：极限约 4 kg 杂食/天（约 1/4 干）≈ 1 kg 干/天，60 kg 人 → 0.5 /kg/月
         public const float GutKHuman = 0.5f;
+        // 一顿：胃一次装得下的（湿重）。成人胃常态容量约 1 L（Geliebter 1988，饱胀上限 ~1.5 L），按体重比例；密度按 1 kg/L
+        public const float StomachLPer70 = 1.0f;
+        public static float MealKg(Body b) => StomachLPer70 * b.Mass / 70;
         public static float GutRoom(Body b) => Math.Max(0, b.GutK * b.Mass - b.Gulped);
         public const float ConceiveP = 0.2f, BirthRisk = 0.01f, FertileFrom = 15, FertileEnd = 0.6f;
         public const int Gestation = 10;
