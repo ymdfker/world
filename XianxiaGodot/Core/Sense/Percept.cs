@@ -18,7 +18,7 @@ namespace Xianxia.Sense
         public long SaidId;                 // 那句话的编号（= 信号 Id）；同一句再听见不是新消息
         public long SaidTick;               // 那句话是何时说的
         public Trace Trace;                 // 看见的地面痕迹（≥ Kind 才有内容；Who 才知道谁留的）
-        public int Age = -1;                // ≥ Kind：看得出大致年纪
+        public float Age = -1;              // ≥ Kind：看得出大致年纪（岁；短命的物种几个月就长成，不取整）
         public float Mass;                  // ≥ Kind：看得出身体多大（kg）；0 = 看不出
         public int Looks = -1;              // ≥ Kind：看得出东西主要是什么（成分 Comp 下标）；-1 = 不是东西或看不清
     }

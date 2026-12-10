@@ -35,11 +35,11 @@ public static class MoveTests
         {
             var bs = new Bodies(); var w = Man(bs); var r = Man(bs, 30.5f, 40.5f);
             w.Queue.Add(Verbs.Walk(w, 40.5f, 30.5f)); r.Queue.Add(Verbs.Walk(r, 40.5f, 40.5f, Verbs.VMax(r)));
-            T.Near(100 / Verbs.HumanVMax, r.Queue.Head.Sec, 1e-3, "冲刺 100 m 的秒");
+            T.Near(100 / Species.Human.VMax, r.Queue.Head.Sec, 1e-3, "冲刺 100 m 的秒");
             var c = new Clock(null, bs); c.RunCoarse(200);
             T.Near(40.5, r.X, 1e-4, "跑到"); 
             float jw = w.Worked, jr = r.Worked;
-            T.Near(Verbs.RunJ / Verbs.WalkJ, jr / jw, 0.01, "跑每米耗能 / 走");
+            T.Near(Species.Human.RunJ / Verbs.WalkJ, jr / jw, 0.01, "跑每米耗能 / 走");
             T.True(r.Fatigue > w.Fatigue, $"跑累得多：{r.Fatigue:F3} > {w.Fatigue:F3}");
             // 冲刺 5 km：撑不到头
             var bs2 = new Bodies(); var s = Man(bs2); s.Queue.Add(Verbs.Walk(s, 530.5f, 30.5f, Verbs.VMax(s)));
@@ -50,26 +50,26 @@ public static class MoveTests
         T.Case("动作·耐力：人能以 ~2.9 m/s 跑一个多小时（VO₂max 70 %）；热天里鹿以小跑追不放会热死，人不会；鹿歇着、冬天不冻死", () =>
         {
             var bs = new Bodies(); var a = Man(bs);
-            float vs = Stamina.Pcap(a) / (Verbs.RunJ * a.Mass);
+            float vs = Stamina.Pcap(a) / (Species.Human.RunJ * a.Mass);
             T.True(vs > 2.7f && vs < 3.3f, $"能持续的跑速 {vs:F2} m/s");
             a.Queue.Add(Verbs.Walk(a, 30.5f + 1000, 30.5f, 2.8f));   // 10 km
             var c = new Clock(null, bs); c.RunCoarse(4 * 3600);
             T.Near(1030.5, a.X, 1e-3, "10 km 跑到头"); T.True(a.Fatigue < Stamina.Stuck, $"没累垮 {a.Fatigue:F2}");
             // 热天（30 °C、风 3 m/s）：同样功率跑 1 h
             var h = Man(bs); h.Env = new Env { On = true, Ta = 30, Wind = 3 };
-            Stamina.Work(h, Verbs.RunJ * h.Mass * 2.8f, 3600);
+            Stamina.Work(h, Species.Human.RunJ * h.Mass * 2.8f, 3600);
             T.True(h.Alive && h.Doom == null && h.Tc < 40, $"人热天跑 1 h 体温 {h.Tc:F1}");
             var deer = bs.Add(new Body { Species = Species.Deer, Mass = 80, Age = 4, Life = 15 });
-            deer.Env = new Env { Ta = 30, Wind = 3, Fur = Species.All[Species.Deer].FurS };
+            deer.Env = new Env { On = true, Ta = 30, Wind = 3, Fur = Species.All[Species.Deer].FurS };
             float vd = Stamina.Pcap(deer) / (Verbs.WalkJ * deer.Mass);
             T.True(vd > 4, $"鹿有氧能撑的速 {vd:F1} m/s（体力上不输人）");
             double tHeat = 0; while (deer.Doom == null && tHeat < 4 * 3600) { Stamina.Work(deer, Verbs.WalkJ * deer.Mass * 0.8f * vd, 300); tHeat += 300; }
             T.True(deer.Doom == "heat" && tHeat < 2 * 3600, $"鹿热天小跑 {tHeat / 60:F0} 分钟热死（{deer.Doom}）");
             var rest = bs.Add(new Body { Species = Species.Deer, Mass = 80, Age = 4, Life = 15 });
-            rest.Env = new Env { Ta = 30, Wind = 3, Fur = Species.All[Species.Deer].FurS }; Stamina.Idle(rest, 86400);
+            rest.Env = new Env { On = true, Ta = 30, Wind = 3, Fur = Species.All[Species.Deer].FurS }; Stamina.Idle(rest, 86400);
             T.True(rest.Doom == null && rest.Tc < 39.5f, $"鹿热天歇着 {rest.Tc:F1} °C");
             var cold = bs.Add(new Body { Species = Species.Deer, Mass = 80, Age = 4, Life = 15 });
-            cold.Env = new Env { Ta = -20, Wind = 3, Fur = Species.All[Species.Deer].FurW }; Stamina.Idle(cold, 86400);
+            cold.Env = new Env { On = true, Ta = -20, Wind = 3, Fur = Species.All[Species.Deer].FurW }; Stamina.Idle(cold, 86400);
             T.True(cold.Doom == null && cold.Tc > 35, $"鹿冬毛 −20 °C 歇着 {cold.Tc:F1} °C");
         });
         T.Case("动作·扔：0.3 kg 石出手 20–30 m/s、射程几十米；越远越难中；打中按动能伤人、石落在他脚下捡得回", () =>
@@ -104,7 +104,7 @@ public static class MoveTests
             int land = -1, wet = -1;
             for (int i = 0; i < WorldField.GW * WorldField.GH && (land < 0 || wet < 0); i++) { if (land < 0 && L.Land(i)) land = i; if (wet < 0 && L.Wet(i)) wet = i; }
             var sp = Xianxia.Life.Species.All[Xianxia.Life.Species.Rabbit];
-            L.Mass[Xianxia.Life.Species.Rabbit][land] = 20 * sp.Adult * sp.DryFrac;   // 一格 20 只
+            L.Add(Xianxia.Life.Species.Rabbit, land, 20 * sp.Adult * sp.DryFrac);   // 一格 20 只（统一身体：按群放进去）
             var a = Man(bs, land % WorldField.GW + 0.5f, land / WorldField.GW + 0.5f);
             int n0 = w.Matter.All.Count; double sea0 = w.Water.Sea; float m0 = L.Mass[Xianxia.Life.Species.Rabbit][land];
             double used = 0;

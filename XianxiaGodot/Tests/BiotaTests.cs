@@ -50,33 +50,36 @@ public static class BiotaTests
                     if (WorldField.InMap(x, y) && L.Mass[Species.Rabbit][WorldField.Idx(x, y)] > L.Mass[Species.Rabbit][best]) best = WorldField.Idx(x, y);
             b.X = best % WorldField.GW + 0.5f; b.Y = best / WorldField.GW + 0.5f;
             BTH.Graze(b, L, Species.Rabbit);
-            Beast.Month(b, L);
-            pack.AddRange(Beast.Breed(b, L, rng));
+            foreach (var o in pack) if (o != b && o.Alive) Xianxia.Body.BodyRules.Conceive(b, o, L.F.Tick, rng);   // 测试当意志：同群的都应允（统一身体：繁殖 = 同房 + 怀胎，不再按季节自动生）
+            pack.AddRange(BTH.BeastMonth(b, L));
         }
     }
 
     public static void Register()
     {
-        T.Case("生物·物种表：12 种；身体配比和为 1；主属性由成分算出；动物的需要按 NeedOverride", () =>
+        T.Case("生物·物种表：12 种；身体配比和为 1；主属性由成分算出；人兽需要量同一 Kleiber 式", () =>
         {
             T.Eq(12, Species.All.Length, "12 种");
             foreach (var sp in Species.All) { T.Near(1, sp.Fiber + sp.Sugar + sp.Fat + sp.Protein, 1e-4, sp.Name + " 配比"); T.True(sp.Aff > 0, sp.Name + " 有亲近"); }
             T.Eq(2, Species.All[Species.Fish].Elem, "鱼多水，亲近水");
             var bs = new Bodies(); var b = BTH.Person(bs, 30, 30, 30, BTH.None(), 0);
             T.Near(BodyRules.NeedAdult, BodyRules.Need(b), 1e-5, "人照旧");
-            b.NeedOverride = 3; T.Near(3, BodyRules.Need(b), 1e-5, "动物按覆盖值");
+            var L0 = Fresh(); var wolf = Beast.Spawn(L0, Species.Wolf, 30, 30, 3, BTH.Rng(1));   // 原「动物按覆盖值」是补丁（兽另一套需要量）；统一后同式按体重（Kleiber 1961）
+            T.Near(BodyRules.BasalMonth(Species.Of(wolf), wolf.Mass), BodyRules.Need(wolf), 1e-5, "狼按同一式");
         });
         T.Case("生物·扩散：春天种子发芽、一部分落到邻格；兔偏向草多的邻格；量守恒", () =>
         {
             var w = W; var L = Fresh(); int G = WorldField.GW;
             int i = Enumerable.Range(G + 1, N - 2 * G - 2).First(k => Flat(w, k) && Flat(w, k + 1) && Flat(w, k - 1) && Flat(w, k + G) && Flat(w, k - G));
-            L.AddSeed(Species.Grass, i, 10); L.Add(Species.Rabbit, i, 1); L.Add(Species.Grass, i + 1, 50);
-            var b0 = L.Balance();
+            L.AddSeed(Species.Grass, i, 100); L.Add(Species.Rabbit, i, 10); L.Add(Species.Grass, i + 1, 50); w.Water.Surf[i] += 1;   // 统一身体：兔也失水，只吃干种子、近处没水一月就渴死——本格放一洼水（本例只验扩散）
+            var b0 = L.Balance();   // 兔是整只走的：放够多只（约 30），看期望
             L.StepMonth(3);
             T.True(L.Mass[Species.Grass][i - 1] > 0, "种子落到邻格发芽");
+            Console.WriteLine($"      兔 本格 {L.Mass[Species.Rabbit][i]:F3} 右 {L.Mass[Species.Rabbit][i + 1]:F3} 左 {L.Mass[Species.Rabbit][i - 1]:F3}");
             T.True(L.Mass[Species.Rabbit][i + 1] > L.Mass[Species.Rabbit][i - 1], "兔偏向草多的一边");
             var b1 = L.Balance();
             T.Near(b0.dry, b1.dry, 1e-2, "干物质账"); T.Near(b0.nut, b1.nut, 1e-2, "养分账");
+            w.Water.Surf[i] -= 1;
         });
         T.Case("生物·守恒：干物质、养分、灵气、水在生长、被吃、死亡、腐坏、径流各步对得上", () =>
         {
@@ -85,7 +88,7 @@ public static class BiotaTests
             var pack = Enumerable.Range(0, 4).Select(k => Beast.Spawn(L, Species.Wolf, c % WorldField.GW + 0.5f, c / WorldField.GW + 0.5f, 3, rng)).ToList();
             var hungry = Beast.Spawn(L, Species.Bear, 1.5f, 1.5f, 5, rng);
             var (d0, n0) = L.Balance(); double q0 = QiAll(w, L), h0 = WaterAll(w);
-            Months(w, 36, () => { Wolves(L, pack, rng); Beast.Month(hungry, L); });
+            Months(w, 36, () => { Wolves(L, pack, rng); BTH.BeastMonth(hungry, L); });
             var (d1, n1) = L.Balance();
             T.Near(d0, d1, L.Added * 1e-5, "干物质账");
             T.Near(n0, n1, n0 * 1e-5, "养分账");
@@ -196,12 +199,12 @@ public static class BiotaTests
             {
                 for (int y = cy - 3; y <= cy + 3; y++) for (int x = cx - 3; x <= cx + 3; x++) { int j = WorldField.Idx(x, y); L.Add(Species.Rabbit, j, Math.Max(0, 3 - L.Mass[Species.Rabbit][j])); }
                 T.True(BTH.Graze(wolf, L, Species.Rabbit) > 0, "吃到");
-                w.Step(); Beast.Month(wolf, L); w.Tick++;
+                w.Step(); BTH.BeastMonth(wolf, L); w.Tick++;
             }
             T.True(wolf.Alive && wolf.Deficit == 0 && wolf.Mass >= 0.99f * m0, "吃兔维持体重");
             int hc = Enumerable.Range(0, N).First(i => Flat(w, i) && Math.Abs(i % WorldField.GW - cx) + Math.Abs(i / WorldField.GW - cy) > 15);
             var h = Beast.Spawn(L, Species.Wolf, hc % WorldField.GW + 0.5f, hc / WorldField.GW + 0.5f, 3, rng);
-            int months = 0; while (h.Alive && months < 12) { w.Step(); Beast.Month(h, L); w.Tick++; months++; }
+            int months = 0; while (h.Alive && months < 12) { w.Step(); BTH.BeastMonth(h, L); w.Tick++; months++; }
             T.True(!h.Alive && h.Cause == "starve", $"饿死（{months} 个月）");
             var body = w.Matter.All.Last(t => t.C[(int)Comp.Fat] > 0);
             float dry0 = body.Dry, nut0 = L.Nut[hc];
@@ -220,8 +223,9 @@ public static class BiotaTests
             wolf.Gulped = (float)cap - 5;   // 这月已吞了不少，胃只剩 5 kg 的空
             double r0 = L.Sum(Species.Rabbit), b0 = L.Balance().dry;
             BTH.Graze(wolf, L, Species.Rabbit);
-            double took = r0 - L.Sum(Species.Rabbit);
-            T.Near(5, took, 0.05, $"只吞下胃里剩的空 {took:F2} kg 干（上限 {cap:F1}）");
+            double took = r0 - L.Sum(Species.Rabbit), one = Species.All[Species.Rabbit].Adult * Biota.OrgFrac(Species.All[Species.Rabbit]);
+            T.Near(5, wolf.Gulped - (cap - 5), 0.05, $"只吞下胃里剩的空 {wolf.Gulped - (cap - 5):F2} kg 干（上限 {cap:F1}）");
+            T.True(took >= 5 - 1e-3 && took < 5 + one, $"兔整只地被抓：少了 {took:F2} kg（吃不下的最后一只成残骸）");
             T.True(L.Sum(Species.Rabbit) > 0.9 * r0, "兔大多还在");
             T.Near(0, BTH.Graze(wolf, L, Species.Rabbit), 1e-3, "胃满再吃不下");
             T.Near(b0, L.Balance().dry, 1e-3 * r0, "干物守恒");
@@ -233,7 +237,9 @@ public static class BiotaTests
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < 12; k++) { L.StepMonth(w.Month); w.Tick++; }
             double ms = sw.Elapsed.TotalMilliseconds / 12;
-            Console.WriteLine($"  bench 生物 {WorldField.GW}×{WorldField.GH}、12 物种：每月 {ms:F1} ms，内存 {GC.GetTotalMemory(false) / 1e6:F0} MB（压实后存活 {Live() / 1e6:F0} MB）");
+            Console.WriteLine($"  bench 生物 {WorldField.GW}×{WorldField.GH}、12 物种：每月 {ms:F1} ms（累计 群预算 {Biota.Prof[0]:F0} 各格 {Biota.Prof[1]:F0} 扩散 {Biota.Prof[2]:F0} ms），内存 {GC.GetTotalMemory(false) / 1e6:F0} MB（压实后存活 {Live() / 1e6:F0} MB）");
+            { long nc = 0, cells = 0, tiny = 0; for (int s2 = 0; s2 < Biota.NS; s2++) for (int i = 0; i < WorldField.GW * WorldField.GH; i++) { var hl = L.HerdAt(s2, i); if (hl == null || hl.Count == 0) continue; cells++; nc += hl.Count; tiny += hl.Count(c => c.N < 1e-3f); }
+              Console.WriteLine($"  群格 {cells} 群 {nc} 其中 N<0.001 的 {tiny}"); }
             T.True(ms < (WorldField.GW >= 1000 ? 1500 : 30), $"每月 {ms:F1} ms");
             Fresh();
         });

@@ -176,15 +176,16 @@ namespace Xianxia.Rules
             Air.Clear();                                       // 一个月前的气味早已散尽（寿命以小时计）
             if (m == 1) { int yr = Year; Par.For(0, Anomaly.Length, i => Anomaly[i] = Climate.YearAnomaly(yr, i % GW, i / GW)); }
             if (Shape != null && Shape.RerouteDirty) { Water.Reroute(); Shape.RerouteDirty = false; }   // 有人改了地势：重算流向
-            Water.Step(m, Year);
-            Shape?.Step(m);
-            Matter?.StepMonth(m);
+            Water.Step(m, Year); Probe?.Invoke("水");
+            Shape?.Step(m); Probe?.Invoke("形");
+            Matter?.StepMonth(m); Probe?.Invoke("物");
             if (Shape != null) Xianxia.Sense.Traces.Month(this);   // 地面痕迹被雨、植被磨淡
-            Biota?.StepMonth(m);
+            Biota?.StepMonth(m); Probe?.Invoke("生");
             RefreshAffinity();
             Shape?.EnsureQi();   // 并行前补齐细格灵气（先于 QiField 建的细格）
-            Par.For(0, 5, StepElem);
+            Par.For(0, 5, StepElem); Probe?.Invoke("灵");
         }
+        public System.Action<string> Probe;   // 测试：月步各段之间对账（同 World.Probe）
 
         readonly float[][] _vert5 = new float[5][], _horiz5 = new float[5][], _hb5 = new float[5][];   // 只在有细格时开
         readonly System.Collections.Generic.List<float[]> _scratch = new System.Collections.Generic.List<float[]>();

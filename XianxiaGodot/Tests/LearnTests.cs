@@ -24,8 +24,8 @@ public static class LearnTests
             {
                 mom.PregnantAt = -1; mom.LactUntil = -1;
                 while (!BodyRules.Conceive(mom, dad, w.Tick, rng)) { }
-                w.Tick = mom.PregnantAt + BodyRules.Gestation;
-                var c = BodyRules.Gestate(mom, bs, w, rng); mom.Alive = true;
+                w.Tick = mom.PregnantAt + (int)Xianxia.Life.Species.Human.Gestation;
+                var c = BodyRules.Gestate(mom, bs, w, rng); mom.Alive = true; mom.Mass = 60;   // 统一身体：崽的身量从母亲身上出（守恒）；这里零时连生 30 胎，同复活一样把身量还原
                 kids.Add(c);
             }
             w.Tick = t0;

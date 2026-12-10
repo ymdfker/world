@@ -97,15 +97,15 @@ namespace Xianxia.Volition
                         ps.AddRange(Chain.Plans(this, new Goal(r.Outcome), 1, 2, tick));
             }
             Prof.Add(2, ref _t0);
-            if (B.Species < 0) ps.AddRange(Chain.Drinks(this, v, tick));
+            ps.AddRange(Chain.Drinks(this, v, tick));   // 统一身体：一切身体都失水、都要喝
             var sl = SleepPlan(); if (sl != null) ps.Add(sl);
             if (B.Species < 0) ps.AddRange(Wears());
             Prof.Add(3, ref _t0);
             ps.AddRange(Threats(now, tick));
             Prof.Add(4, ref _t0);
-            if (P.Speaks) ps.AddRange(Speech.Plans(this, tick));
+            ps.AddRange(P.Speaks ? Speech.Plans(this, tick) : Speech.Mating(this, tick));
             Prof.Add(5, ref _t0);
-            if (B.Species < 0) { ps.AddRange(Feeds(tick)); var cry = Cry(tick); if (cry != null) ps.Add(cry); }
+            ps.AddRange(Feeds(tick)); { var cry = Cry(tick); if (cry != null) ps.Add(cry); }   // 喂奶、喂食、哭：读身体（有没有奶、身上有没有吃的），不分物种
             Prof.Add(6, ref _t0);
             if (drop != null) ps.RemoveAll(drop);
             foreach (var p in ps) p.Score = Predict.Score(this, p, v, stock, tick);

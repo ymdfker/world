@@ -71,7 +71,7 @@ public sealed class Pop : IDisposable
     {
         long t = W.Tick; float x = WTH.M(o.X), y = WTH.M(o.Y);
         m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "X,Y", Value = (x, y), Tick = t, X = x, Y = y, Clarity = 20 }, t);
-        m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "Age", Value = (int)o.Age, Tick = t, X = x, Y = y, Clarity = 20 }, t);
+        m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "Age", Value = o.Age, Tick = t, X = x, Y = y, Clarity = 20 }, t);
         m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "Mass", Value = o.Mass, Tick = t, X = x, Y = y, Clarity = 20 }, t);
         m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "Female", Value = o.Female, Tick = t, X = x, Y = y, Clarity = 20 }, t);
         if (o.MotherId != 0) m.Note(new Fact { Of = Xianxia.Sense.Subject.Body, Id = o.Id, Prop = "MotherId", Value = o.MotherId, Tick = t, Clarity = 20 }, t);
@@ -139,7 +139,9 @@ public sealed class Pop : IDisposable
         });
         _res.Clear();
         // ③ 吃：两岁起自己吃自己身上的（喂奶的母亲 Eaten 已扣，自然多吃）
-        foreach (var b in all.Where(x => x.Alive && x.Age >= 2)) Eat(b, b, BodyRules.Need(b));
+        foreach (var b in all.Where(x => x.Alive && BodyRules.CanEatSolid(x))) Eat(b, b, BodyRules.Need(b) + BodyRules.GrowWant(b));
+        // ③b 喝：搭架代泉边（统一身体：多代搭架也记水——喂奶的母亲出奶带水、长身体要水），缺多少喝多少，水从海里来
+        foreach (var b in all.Where(x => x.Alive && x.WaterLack > 0)) { if (W.Water != null) W.Water.Sea -= b.WaterLack / 1000; b.Drank += b.WaterLack; b.WaterLack = 0; }
         // ④ 身体一月；放着的烂
         Par.For(0, all.Count, i => Ms.Of(all[i]).Month(W.Tick));       // 记忆一月（淡忘）
         foreach (var b in all)

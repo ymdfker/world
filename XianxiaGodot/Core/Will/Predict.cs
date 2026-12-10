@@ -27,7 +27,7 @@ namespace Xianxia.Volition
         //   渴、困这些几天就要命的量，不能只看「此刻」——睡一觉 9 小时、走一趟远路，回来就更渴
         public static float Drift(Will w, Plan p, Vital v)
         {
-            if (p.Sec <= 0 || w.B.Species >= 0) return 0;
+            if (p.Sec <= 0) return 0;
             // 做完后还得走回记得的最近的水边才喝得上：那段路上照样失水（走远了去摘、去打，回不来就渴死）
             var (ex, ey) = p.End(w.B); float cm = Xianxia.Rules.WorldField.CellMeters, dw = float.MaxValue;
             bool drinks = false; foreach (var a in p.Acts) if (a.Verb == Verb.Drink) { drinks = true; break; }
@@ -35,7 +35,7 @@ namespace Xianxia.Volition
             double back = drinks || dw == float.MaxValue ? 0 : dw / Verbs.WalkV;
             // 做多久才算「一口气」：至多到下回回看（Review）——过了它就会重想，中间渴了困了自会插进去喝、睡
             double sec = Math.Min(p.Sec, w.P.Review);
-            var e = v; e.Wl += (float)(Xianxia.Body.BodyRules.WaterBasal * (sec + back));
+            var e = v; e.Wl += (float)(Xianxia.Body.BodyRules.WaterLoss(w.B) / Math.Max(1e-3f, w.B.Mass) * (sec + back));
             bool sleeps = false; foreach (var a in p.Acts) if (a.Verb == Verb.Sleep) { sleeps = true; break; }
             if (!sleeps) e.Sl += (float)(sec / Stamina.Wake);
             return (Vital.Now(e) - Vital.Now(v)) * w.P.Horizon;

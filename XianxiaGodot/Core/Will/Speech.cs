@@ -39,6 +39,16 @@ namespace Xianxia.Volition
             return ps;
         }
 
+        // 求偶（不靠语言：叫声、示意同样是「提议 + 应允」）：应答听到的同房提议、向近处同种异性提议。会不会说话都有
+        public static List<Plan> Mating(Will w, long tick)
+        {
+            w.Prep(tick);
+            var ps = new List<Plan>();
+            foreach (var (who, o) in w.Heard) if (o.Want == Mate) { var a = Answer(w, who, o, tick); if (a != null) ps.Add(a); }
+            Court(w, tick, ps);
+            return ps;
+        }
+
         // 对 lis 最好的那句（null = 不说）
         public static A Best(Will w, B lis, long tick)
         {
@@ -135,11 +145,11 @@ namespace Xianxia.Volition
         // 提议同房：近处记得的异性，按「跟他生个孩子」值多少取前两个；成不成看他应不应
         static void Court(Will w, long tick, List<Plan> ps)
         {
-            if (w.B.Age < BodyRules.FertileFrom) return;
+            if (w.B.Age < Xianxia.Life.Species.Of(w.B).FertileYr) return;
             var l = new List<Plan>();
             foreach (var f in w.M.With("X,Y"))
             {
-                if (f.Of != Subject.Body || f.Id == w.B.Id || f.Tick < tick || w.KindOf(f.Id) >= 0 || !(f.Value is ValueTuple<float, float> q)) continue;
+                if (f.Of != Subject.Body || f.Id == w.B.Id || f.Tick < tick || w.KindOf(f.Id) != w.B.Species || !(f.Value is ValueTuple<float, float> q)) continue;   // 同种才求偶
                 if (Will.Dist(w.Mx, w.My, q.Item1, q.Item2) > Mind.OthersM) continue;
                 if (w.Asked.TryGetValue(f.Id, out var at) && at == tick) continue;   // 这回已问过，等他答
                 var pl = new Plan { Other = f.Id };

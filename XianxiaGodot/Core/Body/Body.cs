@@ -16,8 +16,7 @@ namespace Xianxia.Body
         public int Realm;                 // 0 练气（一窍未开即凡人） 1 筑基 2 金丹 3 元婴：身体开发到某程度的叫法
         public bool Alive = true; public string Cause = ""; public long BornTick, DeathTick;
         public int MotherId, FatherId;
-        public int Species = -1;          // 1b-3：动物的物种（Xianxia.Life.Species 下标）；-1 = 人
-        public float NeedOverride = -1;   // 1b-3：动物每月需要的能量（kg），由 Beast.Month 按体重、冷热写；-1 = 按人算
+        public int Species = -1;          // 物种（Xianxia.Life.Species.Of 查表：−1 = 人那一行，其余 All 的下标）；身体规则只读物种数据，不分人兽
 
         // ---------- 窍穴 ----------
         public int[] XueElem = new int[Xue];          // 亲近的属性，-1 不亲近（出生定）
@@ -41,7 +40,7 @@ namespace Xianxia.Body
 
         // ---------- 饥饱、生育 ----------
         public bool Bigu;                             // 玩家强制辟谷；否则饭量按身体自养份额算（见 BodyRules.Need）
-        public float GutK = BodyRules.GutKHuman;      // 肠胃：每 kg 体重每月最多过多少 kg 干食（胃容量 × 排空次数）
+        public float GutK = 0.5f;                     // 肠胃：每 kg 体重每月最多过多少 kg 干食（胃容量 × 排空次数）
         public float Gulped;                          // 本月已吞下的干食 kg（月末清零）
         public float Eaten, Reserve, Deficit;         // 本月吃进的可消化物 kg；体内储备；累计亏空
         public long PregnantAt = -1; public int PregFather;
@@ -60,6 +59,7 @@ namespace Xianxia.Body
         public float Tc = 37;                             // 核心体温 °C
         public float WaterLack, WaterOut, Drank;          // 缺的水 kg；待归海的失水 kg（Flush 结清）；累计喝下 kg
         public double HeatMade, HeatLost, HeatFire;       // 热账 J：产热、散失（含出汗）、受火
+        public float MetMade, MetOut;   // 本月代谢生的水 kg、其中补不进身体（不缺水）随尿走的 kg
         public float Wound, Bruise, Bleed, Bled, BloodOut, BledOut;   // 切口 kg、挫伤、出血率 kg/s、已失血 kg、待落地 kg、累计落地 kg
         public string Doom;                               // 秒级过程判下的死因（Flush 执行）
 
@@ -109,6 +109,7 @@ namespace Xianxia.Body
         public int NextOath = 1;                      // 誓的编号（每个世界各自计数）
         public Body Add(Body b) { b.Id = _next++; All.Add(b); _byId[b.Id] = b; return b; }
         public Body Get(int id) => _byId.TryGetValue(id, out var b) ? b : null;
+        public void Remove(Body b) { if (_byId.Remove(b.Id)) All.Remove(b); }   // 并回群里（成群小动物离开感知后）：身体不再单列
         public double Qi() { double t = 0; foreach (var b in All) t += b.AllQi; return t; }
     }
 }

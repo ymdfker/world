@@ -59,8 +59,8 @@ public static class WillPatchTests
                     bool c = p.Cried.Contains(baby.Id), m = p.Fed.Any(f => f.to == baby.Id && f.milk);
                     if (c) cried++; if (m) milk++; if (c && m) cryMilk++;
                 }
-                Console.WriteLine($"      一年：婴儿哭 {cried} 月，吃奶 {milk} 月（哭的月里喂 {cryMilk}）；孤儿 {(orphan.Alive ? "活" : "死")}，哭过 {p.CryCount(orphan.Id)} 回");
-                T.True(baby.Alive && milk >= 10, "母亲喂奶，婴儿活");
+                Console.WriteLine($"      一年：婴儿{(baby.Alive ? "活" : "死:" + baby.Cause)} 哭 {cried} 月，吃奶 {milk} 月（哭的月里喂 {cryMilk}）；孤儿 {(orphan.Alive ? "活" : "死")}，哭过 {p.CryCount(orphan.Id)} 回");
+                T.True(baby.Alive && milk >= 6, "母亲喂奶，婴儿活");   // 原 ≥10 月按旧表「婴儿月需 4 kg」（无出处）；统一后按 Kleiber + 长身体，3.5 kg 婴儿月需约 1.5–2.5 kg，一月的奶（≈4 kg）够一个半到两个多月
                 T.True(cried > 0 && cryMilk >= cried * 0.8f, "哭了就喂");
                 T.True(!orphan.Alive && p.CryCount(orphan.Id) > 0, "无人喂的婴儿哭过、饿死");
             }

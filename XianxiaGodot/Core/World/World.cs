@@ -51,6 +51,9 @@ namespace Xianxia.Worlds
             {
                 var t0 = System.Diagnostics.Stopwatch.StartNew();
                 W.Hour = (float)(c.Now / 3600 % 24);
+                Probe?.Invoke("片前");
+                HerdSync(Slices);   // 成群小动物：近处抽成个体、远了并回
+                Probe?.Invoke("群同步");
                 alive.Clear(); wills.Clear();
                 foreach (var b in Bs.All) if (b.Alive) alive.Add(b);
                 // 对抗中（1 s 一片）：只有斗的人和近旁 FightNear 米内的人逐秒感知、想；其余照粗片（信号各记各的看到哪，过后一并收到）
@@ -86,28 +89,33 @@ namespace Xianxia.Worlds
                 bool fight = false; foreach (var w in wills) fight |= w.Fighting(now);
                 ThinkSec += t0.Elapsed.TotalSeconds; t0.Restart();
                 double step = Math.Min(Clock.Month, now + (fight ? FightSlice : Slice)); if (fight) FightSlices++;
+                Probe?.Invoke("想后");
                 c.RunCoarse(step);   // 4a 全粗算（设计 §2）；对抗时片缩到 FightSlice，逐秒细算留给 4b 观测者附近
                 ClockSec += t0.Elapsed.TotalSeconds; Prof[4] += t0.Elapsed.TotalSeconds; t0.Restart(); Slices++;
                 // 吃：两岁起把身上的吃到本月至此该吃的量（同搭架的「吃身上的」，按时辰分摊）
                 double frac = c.Now / Clock.Month;
-                foreach (var b in alive) if (b.Alive && b.Species < 0 && b.Age >= 2) EatHeld(b, (float)frac);
+                Probe?.Invoke("做");
+                foreach (var b in alive) if (b.Alive && BodyRules.CanEatSolid(b)) EatHeld(b, (float)frac);   // 身上没东西的（没手的）自然没得吃
+                Probe?.Invoke("吃");
                 AfterSlice(tick);
+                Probe?.Invoke("尸");
                 Prof[5] += t0.Elapsed.TotalSeconds;
                 OnSlice?.Invoke(this, c.Now);
             }
-            Deeds(tick);
+            Deeds(tick); Probe?.Invoke("Deeds");
             // 换月：时刻记的是「自本月月初的秒」，新月的钟从 0 起 → 队列、意志、被拉的时刻一并平移 −一月
             foreach (var b in Bs.All) { b.Queue.Shift(Clock.Month); b.Tug.at -= Clock.Month; b.TugFelt -= Clock.Month; }
             Ws.Shift(Clock.Month);
             var t1 = System.Diagnostics.Stopwatch.StartNew();
-            W.Step(); Prof[6] += t1.Elapsed.TotalSeconds; t1.Restart();
-            BodiesMonth(tick); Prof[7] += t1.Elapsed.TotalSeconds;
+            W.Step(); Probe?.Invoke("W.Step"); Prof[6] += t1.Elapsed.TotalSeconds; t1.Restart();
+            BodiesMonth(tick); Probe?.Invoke("身体月"); Prof[7] += t1.Elapsed.TotalSeconds;
             ShowDeadwood();
             Ms.Month(tick);
             W.Tick++;
             MonthSec += sw.Elapsed.TotalSeconds;
             if (People_Any && (W.Tick - T0) % 12 == 0) Snapshot();
         }
+        public Action<string> Probe;   // 测试：在一月的各步之间对账
         bool People_Any => Group.Count > 0;
 
         public void Run(int months, Action<World> yearly = null)
@@ -115,26 +123,16 @@ namespace Xianxia.Worlds
             for (int k = 0; k < months; k++) { Month(); if (yearly != null && (W.Tick - T0) % 12 == 0) yearly(this); }
         }
 
-        // 每片之后：死了的兽变尸体（同 Beast.Month 里那一条），死了的人身上东西落地；记死；两群初遇
+        // 每片之后：死了的身体身上东西落地、变成尸体（一切物种同一 BodyRules.Corpse）；有群的记死
         void AfterSlice(long tick)
         {
             foreach (var b in Bs.All)
             {
                 if (b.Alive || _dead.Contains(b.Id)) continue;
                 _dead.Add(b.Id);
-                if (b.Species >= 0) { if (b.Mass > 0) Beast.Corpse(b, L); continue; }
-                Drop(b); Remains(b);
-                H.Add(new Event { Tick = W.Tick, Kind = "死", A = b.Id, B = GroupOf(b.Id), Text = b.Cause });
+                Drop(b); BodyRules.Corpse(b, W);
+                if (GroupOf(b.Id) >= 0) H.Add(new Event { Tick = W.Tick, Kind = "死", A = b.Id, B = GroupOf(b.Id), Text = b.Cause });
             }
-        }
-        // 死了的人也是一具身体变成的东西（同 Beast.Corpse：干物按人体配比，水从海来）
-        public double CorpseDry;
-        void Remains(B b)
-        {
-            float m = b.Mass; if (m <= 0) return;
-            int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
-            var t = W.Matter.Make(fx, fy, (Comp.Protein, 0.18f * m), (Comp.Fat, 0.12f * m), (Comp.Mineral, 0.05f * m), (Comp.Water, 0.65f * m));
-            W.Water.Sea -= 0.65f * m / 1000; CorpseDry += 0.30 * m;
         }
         void Drop(B b)
         {
@@ -150,7 +148,7 @@ namespace Xianxia.Worlds
             {
                 var ch = s.What; if (ch == null || ch.Of != Subject.Thing || ch.Prop != "Holder" || s.Src == 0) continue;
                 if (!(ch.From is int from) || !(ch.To is int to) || from == 0 || to == 0 || from == to) continue;
-                var a = Bs.Get(from); var b = Bs.Get(to); if (a == null || b == null || a.Species >= 0 || b.Species >= 0) continue;
+                var a = Bs.Get(from); var b = Bs.Get(to); if (a == null || b == null || GroupOf(from) < 0 || GroupOf(to) < 0) continue;   // 史书只记有群的
                 var t = W.Matter.All.Find(x => x.Id == ch.Id);
                 string what = t != null ? ((Comp)Matter.Looks(t)).ToString() : "?";
                 bool kin = Ws.Of(a).Relate(b.Id) > 0;
@@ -178,7 +176,7 @@ namespace Xianxia.Worlds
             // 干了活的也要吃回来（Metabolize 把 Worked 并进当月需要）；饿瘦了的、储备没满的也照样吃回来（饿后复食，明尼苏达实验复食期每天吃到 4000–5000 kcal，Keys 1950），
             //   按时辰分摊、胃装得下为止（Into 按 GutRoom 截）。原式只吃到当月需要 → 亏空、储备永远补不回，一个冬天抖掉的就是一路亏到死
             float room = Math.Max(0, BodyRules.ReserveMonths * BodyRules.Need(b) - b.Reserve);
-            float need = (BodyRules.Need(b) + b.Deficit + room) * frac + b.Worked;
+            float need = (BodyRules.Need(b) + BodyRules.GrowWant(b) + b.Deficit + room) * frac + b.Worked;   // 没长成的还要长身体的那份
             var mine = new List<Thing>(); foreach (var t in W.Matter.All) if (t.At == Where.Body && t.Holder == b.Id && !t.Worn && t.Digestible > 0) mine.Add(t);   // 穿着的不当饭吃
             foreach (var t in mine)
             {
@@ -190,23 +188,13 @@ namespace Xianxia.Worlds
 
         void BodiesMonth(long tick)
         {
-            var list = new List<B>(Bs.All);
-            foreach (var b in list)
-            {
-                if (!b.Alive) continue;
-                if (b.Species >= 0)
-                {
-                    Beast.Month(b, L);
-                    if (b.Alive) foreach (var pup in Beast.Breed(b, L, U)) { }
-                    if (!b.Alive) _dead.Add(b.Id);   // 老死饿死的兽 Beast.Month 已成尸体
-                    continue;
-                }
-                var kid = BodyRules.Month(b, W, Bs, U);
-                if (kid != null)
-                {
-                    Group[kid.Id] = GroupOf(b.Id);
-                    H.Add(new Event { Tick = tick, Kind = "生", A = kid.Id, B = b.Id, Text = GroupOf(b.Id).ToString() });
-                }
+            var list = new List<B>(Bs.All); int n0 = Bs.All.Count;
+            foreach (var b in list) if (b.Alive) BodyRules.Month(b, W, Bs, U);   // 一切身体同一月（代谢、长身体、怀胎、分娩）
+            for (int k = n0; k < Bs.All.Count; k++)
+            {   // 新生的：随母入群
+                var kid = Bs.All[k]; int g = GroupOf(kid.MotherId); if (g < 0) continue;
+                Group[kid.Id] = g;
+                H.Add(new Event { Tick = tick, Kind = "生", A = kid.Id, B = kid.MotherId, Text = g.ToString() });
             }
             AfterSlice(tick);
         }

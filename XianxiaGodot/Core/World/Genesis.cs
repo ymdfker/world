@@ -59,10 +59,18 @@ namespace Xianxia.Worlds
             {
                 for (int k = 0; k < count; k++)
                 {
-                    int i = RandomCell(Grassy); if (i < 0) return;
-                    var s = Species.All[sp]; float age = s.MatureYr + (float)U() * s.LifeYr * 0.4f;
+                    // 统一身体：兽也要喝。同人的开局（住处近旁有水、住着的知道水在哪）：落在活动范围（Range 格）内有水边的草地，记得范围内的水
+                    var s = Species.All[sp];
+                    int i = RandomCell(c => Grassy(c) && WaterNear(c, s.Range)); if (i < 0) return;
+                    float age = s.MatureYr + (float)U() * s.LifeYr * 0.4f;
                     var b = Beast.Spawn(L, sp, i % WorldField.GW + (float)U(), i / WorldField.GW + (float)U(), age, U);
                     b.Female = k % 2 == 0;
+                    var m = Ms.Of(b); long t = W.Tick; int x0 = i % WorldField.GW, y0 = i / WorldField.GW;
+                    for (int y = y0 - s.Range; y <= y0 + s.Range; y++) for (int x = x0 - s.Range; x <= x0 + s.Range; x++)
+                    {
+                        if (!WorldField.InMap(x, y)) continue; int j = WorldField.Idx(x, y); if (W.Water.Surf[j] < BodyRules.RiverM3) continue;
+                        m.Note(new Fact { Of = Subject.Cell, Id = j, Prop = "Water", Value = true, Tick = t, X = (x + 0.5f) * WorldField.CellMeters, Y = (y + 0.5f) * WorldField.CellMeters, Clarity = 20 }, t);
+                    }
                 }
             }
             Put(Species.Deer, gp.Deer); Put(Species.Wolf, gp.Wolves); Put(Species.Bear, gp.Bears);
@@ -117,6 +125,7 @@ namespace Xianxia.Worlds
             var (sx, sy) = Sites[g];
             var b = BodyRules.Born(Bs, sx + 0.5f + (float)(U() - 0.5) * 0.8f, sy + 0.5f + (float)(U() - 0.5) * 0.8f, age, W.Tick, U);
             b.Female = female; Group[b.Id] = g;
+            L.Added += BodyRules.OrgDry(b); AddedWater += BodyRules.BodyWater(b);   // 放进来的身体（同东西：干物记 Added，水记 AddedWater）
             Gear(b, age);
             return b;
         }
@@ -175,7 +184,7 @@ namespace Xianxia.Worlds
                     if (o != me)
                     {
                         m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "X,Y", Value = (x, y), Tick = t, X = x, Y = y, Clarity = 20 }, t);
-                        m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "Age", Value = (int)o.Age, Tick = t, X = x, Y = y, Clarity = 20 }, t);
+                        m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "Age", Value = o.Age, Tick = t, X = x, Y = y, Clarity = 20 }, t);
                         m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "Mass", Value = o.Mass, Tick = t, X = x, Y = y, Clarity = 20 }, t);
                         m.Note(new Fact { Of = Subject.Body, Id = o.Id, Prop = "Kind", Value = -1, Tick = t, X = x, Y = y, Clarity = 20 }, t);
                     }

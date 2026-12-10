@@ -17,9 +17,9 @@ namespace Xianxia.Act
         // 跑：速度是选的。人跑每米耗能与速度无关 ≈1 kcal/kg/km = 4.2 J/(kg·m) 代谢（Margaria 1963），× 肌肉效率 0.25 ≈ 1.05 机械当量；
         //   人走跑转换 ≈2 m/s（Thorstensson & Roberthson 1987）；未经训练的成人冲刺极速 7–9 m/s 取 8。
         //   四足兽各步态（走、小跑、奔）每米最低耗能相同（Hoyt & Taylor 1981），跑也按 WalkJ；极速按物种（Species.VMax）
-        public const float RunJ = 1.05f, GaitV = 2f, HumanVMax = 8f;
-        public static float VMax(B b) => b.Species >= 0 ? Xianxia.Life.Species.All[b.Species].VMax : HumanVMax;
-        public static float CostJ(B b, float v) => b.Species < 0 && v > GaitV ? RunJ : WalkJ;
+        //   一切身体同式：过了物种的走跑转换速度按物种的跑耗（四足兽无转换、同走），极速按物种（Species.Of(b)：人 8 m/s、转换 2 m/s、跑 1.05）
+        public static float VMax(B b) => Xianxia.Life.Species.Of(b).VMax;
+        public static float CostJ(B b, float v) { var sp = Xianxia.Life.Species.Of(b); return v > sp.GaitV ? sp.RunJ : WalkJ; }
         // 这段走（跑）选的速度：没选 = 平常步速；至多极速；再按负重打折
         static float Speed(B b, float want, float load) => Math.Min(want > 0 ? want : WalkV, Math.Max(WalkV, VMax(b))) * Matter.SpeedFactor(load, Matter.CarryPerStrength * Stamina.Fmax(b) / Stamina.F0);
         public const float Lift = 0.5f, G = 9.8f; // 拿放抬高 m
@@ -149,12 +149,11 @@ namespace Xianxia.Act
                     J = a.Target.Mass * G * Lift; w.Matter.PileBack(a.Target, a.Fx, a.Fy);
                     break;
                 case Verb.Drink:
-                    if (b.Species < 0) BodyRules.Drink(b, a.Target, (float)(a.Sec / SwallowSecPerKg), w);
-                    else if (w?.Biota != null) Graze(b, w.Biota, a.Prey);   // 动物的「喝」仍走原路
+                    BodyRules.Drink(b, a.Target, (float)(a.Sec / SwallowSecPerKg), w);   // 一切身体同一喝：手里盛水的，或水边
                     break;
                 case Verb.Eat:
-                    if (b.Species >= 0) { if (w?.Biota != null) { if (a.Prey >= 0) Graze(b, w.Biota, a.Prey); else foreach (int p in Xianxia.Life.Species.All[b.Species].Eats) Graze(b, w.Biota, p); } }   // 动物：在够得着的范围里啃（Prey −1：食谱里的都啃，胃满即止）
-                    else BodyRules.Eat(b, a.Target, Math.Min(BodyRules.MealKg(b), Bite(a.Target, a.Sec)), w);   // 一顿至多一胃
+                    if (a.Target != null) BodyRules.Eat(b, a.Target, Math.Min(BodyRules.MealKg(b), Bite(a.Target, a.Sec)), w);   // 吃一件东西：一顿至多一胃
+                    else if (w?.Biota != null) { if (a.Prey >= 0) Graze(b, w.Biota, a.Prey); else foreach (int p in Xianxia.Life.Species.Of(b).Eats) Graze(b, w.Biota, p); }   // 不拿东西：在够得着的范围里啃（Prey −1：食谱里的都啃，胃满即止）
                     break;
                 case Verb.Feed: if (a.Target == null) BodyRules.Nurse(b, a.Other, (float)(a.Sec / SuckSecPerKg), w?.Tick ?? 0, w); else BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;   // 无东西 = 喂奶
                 case Verb.Speak: if (loud > 0) { if (a.Said == null) BodyRules.Cry(b, w, a.Db + db); else BodyRules.Speak(b, w, a.Said, a.Db + db); } break;

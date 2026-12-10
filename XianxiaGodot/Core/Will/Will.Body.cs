@@ -24,7 +24,7 @@ namespace Xianxia.Volition
         // 穿：身上拿着、没穿的东西，穿上多一层热阻（同 BodyRules.Insul）；值 = 在此处待下去的冷险与发抖多耗之差
         IEnumerable<Plan> Wears()
         {
-            if (!B.Env.On) yield break;
+            if (!B.Env.On) yield break;   // Env.On = 这个世界算了气候（测试搭架无气候时为 false）；不是人/兽标记，一切物种同
             float A = BodyRules.Area(B.Mass);
             foreach (var t in Held())
             {
@@ -47,6 +47,7 @@ namespace Xianxia.Volition
         public const float FlameC = 800, FireSitM = 1;
         public float StateGain(string outcome, Thing fuel)
         {
+            // Env.On：世界有无气候（搭架用），不分物种
             if (outcome != "Burning=True" || fuel == null || !B.Env.On || fuel.FuelMass <= 1e-3f) return 0;
             var probe = new Thing(); Array.Copy(fuel.C, probe.C, probe.C.Length); probe.Temp = FlameC; probe.Burning = true;
             var e = B.Env; e.Fire += BodyRules.Radiant(probe, FireSitM, e.Ta);

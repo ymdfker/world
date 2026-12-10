@@ -32,7 +32,7 @@ namespace Xianxia.Cognition
             {
                 if (p.Body && p.Who != 0)
                 {
-                    who[p.Who] = (p.X, p.Y, p.Age);
+                    who[p.Who] = (p.X, p.Y, (int)p.Age);
                     clar[p.Who] = Math.Max(clar.TryGetValue(p.Who, out var c0) ? c0 : 0, p.Clarity);
                     Note(new Fact { Of = Subject.Body, Id = p.Who, Prop = "X,Y", Value = (p.X, p.Y), Tick = tick, X = p.X, Y = p.Y, Clarity = p.Clarity }, tick);
                     if (p.Kind != int.MinValue)

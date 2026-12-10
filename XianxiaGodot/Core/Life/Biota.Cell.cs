@@ -39,34 +39,13 @@ namespace Xianxia.Life
                 if (T > 0) Cold[s][i] += SelK * (TempFit(sp, T, c + 1) - TempFit(sp, T, c - 1));
             }
             Ground[i] = L0 > 0 ? L / L0 : 1;
-            // 3. 动物群：鱼吃水里的浮游（只在水里）；兔按饱和捕食吃本格的草谷根灌
-            for (int s = Species.Fish; s < NS; s++)
-            {
-                var sp = Sp[s]; float M = Mass[s][i];
-                if (M <= 0) continue;
-                if (sp.Aquatic != wet) { Kill(s, i, M); continue; }   // 鱼离水、兔落水
-                float c = Cold[s][i], E;
-                if (sp.Feed == Feed.Plankton) { E = PhotoK * 0.3f * Grow[s][i] * L0 * TempFit(sp, T, c); a.Fixed += E; Prod[i] += E; }
-                else
-                {
-                    float D = 0; foreach (int p in sp.Eats) D += Avail(p, i);
-                    E = 0;
-                    if (D > 0)
-                    {
-                        float want = Math.Min(sp.Attack * Grow[s][i] * M * (1 + sp.WaterRatio) * D / (1 + sp.Handle * D), sp.IntakeK * M * (1 + sp.WaterRatio));   // 肠胃上限 ∝ 群体活重
-                        var q = _q5 ??= new float[5];
-                        foreach (int p in sp.Eats) E += Consume(p, i, want * Avail(p, i) / D, sp, q);
-                        for (int e = 0; e < 5; e++) { if (q[e] <= 0) continue; if (e == sp.Elem) Qi[s][i] += q[e]; else _f.AddQi(e, i, q[e]); q[e] = 0; }
-                    }
-                }
-                Budget(s, i, E, Maint(sp, s, i, M, T), m, a);
-                Cold[s][i] += SelK * (ColdF(sp, T, c - 1) - ColdF(sp, T, c + 1));
-            }
+            // 3. 成群小动物（兔、鱼）：按群走统一身体式（Herd.cs）
+            for (int s = 0; s < NS; s++) if (Herds(s)) HerdMonth(s, i, m, T, wet, L0, a);
             // 4. 灵气、衰老死亡、种子烂
             for (int s = 0; s < NS; s++)
             {
                 var sp = Sp[s]; float M = Mass[s][i];
-                if (M > 0) Kill(s, i, sp.Annual && m == 11 ? M : Deaths(s, i, M));
+                if (M > 0 && !Herds(s)) Kill(s, i, sp.Annual && m == 11 ? M : Deaths(s, i, M));
                 if (Ed[s][i] > 0) { float d = Ed[s][i] * EdRot; Ed[s][i] -= d; Lit[i] += d; }
                 QiStep(s, i);
             }
@@ -170,16 +149,32 @@ namespace Xianxia.Life
 
         // 吃掉 p 在格 i 的 kg 干料（先吃种子/果，再吃植株）：折成能量返回；消化不了的成粪（进枯物），消化掉部分的养分排回土里；
         //   被吃部分的灵气加进 qi（由吃的一方处理：存得住就存，存不住散回）
-        public float Consume(int p, int i, float kg, Species eater, float[] qi)
+        public float Consume(int p, int i, float kg, Species eater, float[] qi) => Consume(p, i, kg, eater, qi, out _, out _, out _);
+        // 吃下：返回化掉的干物 kg（其余随粪成枯物）；energy = 糖当量能（不含蛋白，脂 × FatK）、pro = 可消化蛋白、water = 带的水（活体的水不另记账，从海来）。
+        //   成分化掉的比例按吃者物种消化率（BodyRules.DigK，同人吃东西一式）
+        [ThreadStatic] public static float Left;   // 上一次 Consume 抓多了、成残骸的干物（整只的猎物吃不完的部分）
+        public float Consume(int p, int i, float kg, Species eater, float[] qi, out float energy, out float pro, out float water)
         {
+            energy = pro = water = 0; Left = 0;
             var sp = Sp[p]; float tot = Mass[p][i] + Ed[p][i];
             float fe = Math.Min(kg, Ed[p][i]), fm = Math.Min(Math.Max(0, kg - fe), sp.Plant ? Math.Min(Reach[p][i], Mass[p][i]) : Mass[p][i]);
+            if (Herds(p) && fm > 0)
+            {   // 成群小动物被吃：整只地抓到够吃；抓多的（最后一只吃不下的部分）成残骸，灵气随量散回枯物
+                float m0 = Mass[p][i], got = Math.Min(m0, EatHerd(p, i, fm)), left = got - Math.Min(fm, got); fm = Math.Min(fm, got);
+                Left = left;
+                if (left > 0 && m0 > 0) { float ql = Qi[p][i] * (left / m0); Qi[p][i] -= ql; LitQi[sp.Elem][i] += ql; Lit[i] += left; tot -= left; }
+                Mass[p][i] = m0 - left;   // 下面照常减吃下的 fm；最后按群重算
+            }
             float took = fe + fm; if (took <= 0 || tot <= 0) return 0;
             float q = Qi[p][i] * (took / tot); Qi[p][i] -= q; qi[sp.Elem] += q;
             Ed[p][i] -= fe; Mass[p][i] -= fm; if (sp.Plant) Reach[p][i] = Math.Max(0, Reach[p][i] - fm);
-            float E = Math.Min(took, fe * eater.EnergyOf(sp, true) + fm * eater.EnergyOf(sp, false));
-            Lit[i] += took - E; Nut[i] += NutK * E;
-            return E;
+            if (Herds(p)) SyncMass(p, i);
+            float fi = fe * sp.EdFiber + fm * sp.Fiber, pr = fe * sp.EdProtein + fm * sp.Protein, fa = fm * sp.Fat, su = fe * (1 - sp.EdFiber - sp.EdProtein) + fm * sp.Sugar;
+            float dfi = fi * Xianxia.Body.BodyRules.DigK(eater, (int)Comp.Fiber, 0), dsu = su * Xianxia.Body.BodyRules.DigK(eater, (int)Comp.Sugar, 0), dfa = fa * Xianxia.Body.BodyRules.DigK(eater, (int)Comp.Fat, 0), dpr = pr * Xianxia.Body.BodyRules.DigK(eater, (int)Comp.Protein, 0);
+            float d = Math.Min(took, dfi + dsu + dfa + dpr);
+            energy = dfi + dsu + Comps.FatK * dfa; pro = dpr; water = fm * (sp.ReachWater >= 0 ? sp.ReachWater : sp.WaterRatio);
+            Lit[i] += took - d; Nut[i] += NutK * d;
+            return d;
         }
 
         // ---------- 枯枝（4a）：枯物里木质的那部分，人走近时一抱一抱地显成地上的东西（量从枯物里挪出，干物、灵气随走，水从海来） ----------

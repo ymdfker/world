@@ -24,7 +24,7 @@ public static class LifeTests
             var b = BTH.Cultivator(bs, 31, 30); b.Tempered = BodyRules.Rho1 * b.Mass;
             for (int m = 0; m < 12; m++) { var g = BTH.Grain(bs, a, 20); T.Near(20, BodyRules.Eat(a, g, 20, w), 1e-4, "吃下"); BodyRules.Month(a, w, bs, rng); BodyRules.Month(b, w, bs, rng); }
             T.True(a.Alive && a.Deficit == 0, "一年不饿"); T.True(b.Alive, "淬到 ρ₁ 不吃也没事");
-            var baby = BTH.Person(bs, 30, 30, 0.5f, BTH.None(), 0);
+            var baby = BTH.Person(bs, 30, 30, 0.3f, BTH.None(), 0);   // 能吃干食的年龄按物种数据：人 6 个月起添辅食（WHO 2003）；原「两岁内吃不了」无出处，此例改用 0.3 岁
             var g2 = BTH.Grain(bs, baby, 50);
             T.Near(0, BodyRules.Eat(baby, g2, 5, w), 1e-9, "婴孩自己吃不了");
             g2.Holder = a.Id;
@@ -48,7 +48,7 @@ public static class LifeTests
             float got = BodyRules.Eat(a, g, 200, w);
             T.Near(cap / dryF, got, 1e-3, $"只吞下 {got:F1} kg（胃 {cap:F0} kg 干）");
             T.Near(m0 - got, g.Mass, 1e-3, "剩下的还在手里"); T.True(w.Matter.All.Contains(g), "东西还在世界里");
-            T.Near(0, BodyRules.Eat(a, g, 10, w), 1e-9, "胃满了再吞不下");
+            T.Near(0, BodyRules.Eat(a, g, 10, w), 1e-5, "胃满了再吞不下");   // float32 精度（eps 1.2e-7 × 体量），胃容量经 M^0.75 后余 1e-8 级
             BodyRules.Month(a, w, bs, rng);
             T.Near(BodyRules.ReserveMonths * BodyRules.Need(a), a.Reserve, 1e-3, "多吃只补满储备");
             T.True(BodyRules.Eat(a, g, 10, w) > 0, "过了一月又能吃");
@@ -107,16 +107,16 @@ public static class LifeTests
             int guard = 0; while (!BodyRules.Conceive(wo, m, w.Tick, rng) && guard++ < 500) { }
             T.True(wo.PregnantAt >= 0, "怀上");
             Body baby = null;
-            for (int k = 0; k < 9; k++) { w.Tick++; baby = BodyRules.Gestate(wo, bs, w, rng); T.True(baby == null, "九个月没生"); }
+            for (int k = 0; k < 8; k++) { w.Tick++; baby = BodyRules.Gestate(wo, bs, w, rng); T.True(baby == null, "八个月没生"); }   // 孕期按物种数据：人 280 天 ≈ 9 月（Naegele；原「十月」是阴历月）
             w.Tick++; baby = BodyRules.Gestate(wo, bs, w, rng);
-            T.True(baby != null && baby.MotherId == wo.Id && baby.FatherId == m.Id, "第十个月生");
+            T.True(baby != null && baby.MotherId == wo.Id && baby.FatherId == m.Id, "第九个月生");
             T.True(Math.Abs(baby.X - wo.X) < 1e-3, "生在身边");
             T.True(baby.XueElem.Count(e => e == 1) >= 30, "父母全身木窍");
             T.True(baby.Opened == 0 && baby.XueCap.All(c => c == 0), "未开、拓宽不遗传");
             if (wo.Alive)
             {
                 T.True(BodyRules.Lactating(wo, w.Tick) && !BodyRules.Fertile(wo, w.Tick), "有奶、不受孕");
-                T.Near(BodyRules.MilkMax, BodyRules.Nurse(wo, baby, 50, w.Tick), 1e-4, "一月最多");
+                T.Near(BodyRules.MilkMax(wo), BodyRules.Nurse(wo, baby, 50, w.Tick), 1e-4, "一月最多");
                 T.True(BodyRules.Nurse(m, baby, 5, w.Tick) == 0, "男子没奶");
                 w.Tick += 3;
                 T.True(!BodyRules.Lactating(wo, w.Tick) && BodyRules.Fertile(wo, w.Tick), "回奶");

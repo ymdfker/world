@@ -15,7 +15,8 @@ namespace Xianxia.Act
     public static partial class Work
     {
         // 格里这一种有几只（按成体折）
-        public static float Count(Biota L, int prey, int i) { var sp = Species.All[prey]; return L.Mass[prey][i] / (sp.Adult * sp.DryFrac); }
+        // 统一身体后：群里的只数 + 已成个体的（近处有身体感知时群抽成个体，见 Biota.Materialize）
+        public static float Count(Biota L, int prey, int i) { L.Indiv[prey].TryGetValue(i, out int k); return L.HerdCount(prey, i) + k; }
         // 手上最趁手扔的一件（打中一只成体占致死量最多的）
         public static Thing Missile(B b, WorldField w, int prey)
         {
@@ -54,13 +55,13 @@ namespace Xianxia.Act
             var rng = new Random(Seed(w.Tick, b.Id, i, (long)(now * 16)));
             double t = -Math.Log(1 - rng.NextDouble()) / rate;
             if (t > sec) return sec;
-            float dry = sp.Adult * sp.DryFrac; if (L.Mass[a.Prey][i] < dry || w.Matter == null) return sec;
-            float tot = L.Mass[a.Prey][i] + L.Ed[a.Prey][i], q = tot > 0 ? L.Qi[a.Prey][i] * (dry / tot) : 0;
-            L.Mass[a.Prey][i] -= dry; L.Qi[a.Prey][i] -= q;
-            float water = sp.Adult - dry;
-            int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
-            var th = w.Matter.Make(fx, fy, (Comp.Fiber, dry * sp.Fiber), (Comp.Sugar, dry * sp.Sugar), (Comp.Fat, dry * sp.Fat), (Comp.Protein, dry * sp.Protein), (Comp.Water, water));
-            w.Water.Sea -= water / 1000; th.Qi[sp.Elem] += q;
+            if (w.Matter == null) return sec;
+            // 到手一只：格里已成个体的先（它死在手里成尸体，同一切身体的 BodyRules.Corpse）；否则从群里抽一只成个体再捉
+            B prey = null;
+            foreach (var o in L.Beasts.All) if (o.Alive && o.Species == a.Prey && o.Cell == i) { prey = o; break; }
+            if (prey == null) { var got = L.Materialize(a.Prey, i, new Random(Seed(w.Tick, b.Id, i, (long)(now * 16) + 1)), 1); if (got.Count == 0) return sec; prey = got[0]; }
+            BodyRules.Die(prey, w, "caught");
+            var th = BodyRules.Corpse(prey, w); if (th == null) return sec;
             th.At = Where.Body; th.Holder = b.Id; th.Stowed = false;
             System.Threading.Interlocked.Increment(ref Caught[a.Prey]);
             c?.Dirty.Add(b.Id);

@@ -16,15 +16,14 @@ namespace Xianxia.Volition
         // 吃得进的成分：人按 Matter.Digestible（糖、脂肉）；动物按物种消化系数
         public float Edible(Comp c)
         {
-            if (B.Species < 0 && B.Age < 2) return 0;   // 两岁内吃不了干食（身体如此），只吃奶
-            if (B.Species < 0) return c == Comp.Sugar || c == Comp.Protein ? 1 : c == Comp.Fat ? Comps.FatK : 0;
-            var sp = Xianxia.Life.Species.All[B.Species];
-            return c == Comp.Fiber ? sp.DigFiber : c == Comp.Sugar ? sp.DigSugar : c == Comp.Fat ? sp.DigFat : c == Comp.Protein ? sp.DigProtein : 0;
+            if (!BodyRules.CanEatSolid(B)) return 0;   // 还不到能吃干食的年龄（物种数据），只吃奶
+            float k = BodyRules.DigK(Xianxia.Life.Species.Of(B), (int)c, 1);    // 一切物种同式：物种消化率（按熟的看——生熟由做法另算）
+            return c == Comp.Fat ? Comps.FatK * k : k;
         }
         public float DigOf(Thing t)
         {
-            if (B.Species < 0) return B.Age < 2 ? 0 : t.Digestible;
-            float s = 0; foreach (int c in Comps.Organic) s += t.C[c] * Edible((Comp)c); return s;
+            if (!BodyRules.CanEatSolid(B)) return 0;
+            var (e, p, _) = BodyRules.Digest(Xianxia.Life.Species.Of(B), t); return e + p;
         }
         // 能放几个月：有机物加权日速率的倒数（e 倍衰减的时间）
         public static float KeepOfThing(Thing t, float maxKeep = 6, float ta = 20)
@@ -49,10 +48,10 @@ namespace Xianxia.Volition
             else { var t = new Thing(); t.C[(int)c] = 1; t.C[(int)Comp.Water] = r.Wet / Math.Max(1e-3f, 1 - r.Wet); est = KeepOfThing(t, P.MaxKeep, float.IsNaN(r.Store) ? 20 : r.Store); }
             return Math.Min(P.MaxKeep, Math.Max(r.Kept, est));
         }
-        public float ProOf(Thing t) => B.Species < 0 ? t.Protein : 0;   // 动物本组不记蛋白
+        public float ProOf(Thing t) => BodyRules.CanEatSolid(B) ? BodyRules.Digest(Xianxia.Life.Species.Of(B), t).pro : 0;
         public Lot LotOf(Thing t) => new Lot { Kg = DigOf(t), Keep = KeepOf(t), Pro = ProOf(t), Id = t.Id };
         // 记忆里的一件：找得到按实物（大小看得见），找不到按 1 kg 估
-        public Lot LotOf(int id, int looks) { var t = Find(id); return t != null ? LotOf(t) : new Lot { Kg = 0.5f * Edible((Comp)looks), Keep = 1, Pro = B.Species < 0 && looks == (int)Comp.Protein ? 0.5f : 0, Id = id }; }
+        public Lot LotOf(int id, int looks) { var t = Find(id); return t != null ? LotOf(t) : new Lot { Kg = 0.5f * Edible((Comp)looks), Keep = 1, Pro = looks == (int)Comp.Protein ? 0.5f * Edible(Comp.Protein) : 0, Id = id }; }
 
         // 本体感：身上能吃的
         public List<Lot> MyStock() { var l = new List<Lot>(); foreach (var t in Held()) { if (t.Worn) continue; var x = LotOf(t); if (x.Kg > 0) l.Add(x); } return l; }
@@ -93,7 +92,7 @@ namespace Xianxia.Volition
                 float take = Math.Min(x.Kg, Math.Max(0, v.N * Math.Min(x.Keep, m) - e)), f = x.Kg > 0 ? take / x.Kg : 0;
                 e += take; pro += x.Pro * f; np += (x.Kg - x.Pro) * f;
             }
-            float cap = v.Pn > 0 ? BodyRules.ProtEnergyMax * v.N * m : float.MaxValue;
+            float cap = v.Pn > 0 ? v.Pb * v.N * m : float.MaxValue;
             return new Use { E = np + Math.Min(e - np, cap), P = pro };
         }
         static float Hunger(Vital v, float m) => Vital.Starve(v, m) + Vital.ProtLack(v, m);

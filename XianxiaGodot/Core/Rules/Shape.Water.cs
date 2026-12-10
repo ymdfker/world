@@ -27,7 +27,7 @@ namespace Xianxia.Rules
         public void AddWater(int fx, int fy, float depth)
         {
             var p = Touch(BigOf(fx, fy)); int k = LocalOf(fx, fy);
-            float v = depth * A; p.Depth[k] += depth; _w.Surf[p.Big] += v; _w.Sea -= v;
+            float v = depth * A; p.Depth[k] += depth; _w.AddSurf(p.Big, v); _w.Sea -= v;
         }
 
         // 第 1 步之后：增加的（雨、泉）均摊到接得到雨的格（没有就摊到所有不实心的格），减少的（渗、蒸发）按水深比例扣
@@ -69,7 +69,7 @@ namespace Xianxia.Rules
                 if (lv >= table) continue;
                 float v = Math.Min((table - lv) * A, _w.Ground[b] * 0.5f);
                 if (v <= 0) continue;
-                _w.Ground[b] -= v; p.Depth[k] += v / A; _w.Surf[b] += v;
+                _w.AddGround(b, -v); p.Depth[k] += v / A; _w.AddSurf(b, v);
             }
         }
 
@@ -93,12 +93,12 @@ namespace Xianxia.Rules
             }
             if (edge.Count == 0) return 0;
             float per = vol / edge.Count / A; foreach (int k in edge) p.Depth[k] += per;
-            _w.Surf[big] += vol;
+            _w.AddSurf(big, vol);
             return vol;
         }
 
         // 第 2 步轮到动过的大格：细格间松弛 + 与四邻交换（角上细格另与斜邻交换）；返回流进海的量
-        public float Route(int big, float[] flow)
+        public double Route(int big, float[] flow)
         {
             var p = Get(big); if (_t.Height[big] < 0) return 0;
             int W = WorldField.GW, bx = big % W * N, by = big / W * N;
@@ -136,18 +136,18 @@ namespace Xianxia.Rules
                         if (lv > lj + 1e-4f)
                         {
                             float v = Math.Min(p.Depth[k], (lv - lj) / 2) * A;
-                            p.Depth[k] -= v / A; _w.Surf[big] -= v; flow[big] += v;
-                            if (sea) toSea += v; else _w.Surf[j] += v;
+                            p.Depth[k] -= v / A; _w.AddSurf(big, -v); flow[big] += v;
+                            if (sea) toSea += v; else _w.AddSurf(j, v);
                         }
                         else if (!sea && lj > lv + 1e-4f && _w.Surf[j] > 0)
                         {
                             float v = Math.Min(_w.Surf[j] / N, (lj - lv) / 2 * A);
-                            _w.Surf[j] -= v; p.Depth[k] += v / A; _w.Surf[big] += v;
+                            _w.AddSurf(j, -v); p.Depth[k] += v / A; _w.AddSurf(big, v);
                         }
                     }
                 }
             Resync(p);
-            return (float)toSea;
+            return toSea;
         }
 
         static readonly int[] DX = { 1, -1, 0, 0, 1, 1, -1, -1 }, DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -156,14 +156,14 @@ namespace Xianxia.Rules
         {
             if (v <= 0) return;
             a.Depth[ka] -= v / A; b.Depth[kb] += v / A;
-            if (a != b && _w != null) { _w.Surf[a.Big] -= v; _w.Surf[b.Big] += v; }
+            if (a != b && _w != null) { _w.AddSurf(a.Big, -v); _w.AddSurf(b.Big, v); }
         }
 
         // 大格地表水 = 细格水量之和（消掉浮点误差，差额记到海上，总量不变）
         void Resync(Patch p)
         {
             double s = 0; for (int k = 0; k < Patch.NN; k++) { if (p.Depth[k] < 0) p.Depth[k] = 0; s += p.Depth[k] * A; }
-            _w.Sea += _w.Surf[p.Big] - s; _w.Surf[p.Big] = (float)s;
+            float fs = (float)s; _w.Sea += (double)_w.Surf[p.Big] - fs; _w.Surf[p.Big] = fs;   // 写回的是 float：按写回值记海
         }
 
         // 变实心的格（放墙、关门）：这格的水挪给旁边最低的不实心细格

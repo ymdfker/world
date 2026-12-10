@@ -62,7 +62,7 @@ public static class WillTests
                     var a = Man(bs, 30.5f, 30.5f, 25, 0.5f);
                     var h = strong ? Man(bs, 31, 30.5f, 28) : Man(bs, 31, 30.5f, 70);
                     if (!strong) { h.Mass = 45; h.XueHurt[0] = BodyRules.HurtK; }
-                    var m = ms.Of(a); SeeBody(m, h); m.Note(new Fact { Of = Subject.Body, Id = h.Id, Prop = "Age", Value = (int)h.Age, Tick = Tk, Clarity = 20 }, Tk);
+                    var m = ms.Of(a); SeeBody(m, h); m.Note(new Fact { Of = Subject.Body, Id = h.Id, Prop = "Age", Value = h.Age, Tick = Tk, Clarity = 20 }, Tk);
                     var f = Food(w, h, Comp.Sugar, 3); Saw(m, f, M(31), M(30.5f));
                     if (strong) for (int k = 0; k < 3; k++) { var by = Man(bs, 30.8f, 30.9f + 0.1f * k); SeeBody(m, by); }
                     var wl = ws.Of(a); wl.World = w; wl.All = bs; wl.Decide(0, Tk);
@@ -98,7 +98,7 @@ public static class WillTests
                 var me = Man(bs, 30.5f, 30.5f, iStrong ? 25 : 70); var pu = Man(bs, 30.6f, 30.5f, iStrong ? 70 : 25); Dress(me); Dress(pu);   // 冬天：都穿着冬衣（光身子冻着时先顾体温）
                 if (!iStrong) me.XueHurt[0] = 2 * BodyRules.HurtK; else pu.XueHurt[0] = 2 * BodyRules.HurtK;
                 var f = Food(w, me, Comp.Sugar, 2);
-                var m = ms.Of(me); SeeBody(m, pu); m.Note(new Fact { Of = Subject.Body, Id = pu.Id, Prop = "Age", Value = (int)pu.Age, Tick = Tk, Clarity = 20 }, Tk);
+                var m = ms.Of(me); SeeBody(m, pu); m.Note(new Fact { Of = Subject.Body, Id = pu.Id, Prop = "Age", Value = pu.Age, Tick = Tk, Clarity = 20 }, Tk);
                 pu.Queue.Add(new Act { Verb = Verb.Force, Push = Push.Pull(Stamina.Fmax(pu)), Other = me, Target = f, Sec = 1 });
                 var c = new Clock(w, bs);
                 List<Percept> Sense(Body b) => b == me && me.Tug.at >= c.Now - 1

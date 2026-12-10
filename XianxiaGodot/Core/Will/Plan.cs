@@ -128,7 +128,7 @@ namespace Xianxia.Volition
                         if (WorldField.InMap(x, y)) D += L.Avail(prey, WorldField.Idx(x, y));
                 if (D <= 0) continue;
                 var ps = Xianxia.Life.Species.All[prey];
-                float kg = Math.Min(sp.Attack * w.B.Mass * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
+                float kg = Math.Min(sp.Attack * Xianxia.Body.BodyRules.IntakeMass(w.B) * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
                 float dig = ps.Fiber * w.Edible(Comp.Fiber) + ps.Sugar * w.Edible(Comp.Sugar) + ps.Fat * w.Edible(Comp.Fat) + ps.Protein * w.Edible(Comp.Protein);
                 if (kg * dig <= 0) continue;
                 var pl = new Plan { Get = new Lot { Kg = kg * dig, Keep = 1 } };
@@ -162,7 +162,7 @@ namespace Xianxia.Volition
             for (int k = 0; k < best.Count && k < ForageCands; k++)
             {
                 var (f, D) = best[k];
-                float kg = Math.Min(sp.Attack * w.B.Mass * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
+                float kg = Math.Min(sp.Attack * Xianxia.Body.BodyRules.IntakeMass(w.B) * D / (1 + sp.Handle * D), Xianxia.Body.BodyRules.GutRoom(w.B));
                 if (kg * dig <= 0) continue;
                 var pl = new Plan { From = f, P = 1, Get = new Lot { Kg = kg * dig, Keep = 1 } };
                 WalkTo(w, pl, (f.Id % WorldField.GW + 0.5f) * cm, (f.Id / WorldField.GW + 0.5f) * cm);

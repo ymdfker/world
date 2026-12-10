@@ -67,7 +67,7 @@ public static class WorldTests
                 var pl = Xianxia.Volition.Chain.Plans(ww, Xianxia.Volition.Goal.Eat, 3, 40, w.W.Tick); foreach (var x in pl) x.Score = Xianxia.Volition.Predict.Score(ww, x, v, st, w.W.Tick);
                 var hs = pl.Where(x => x.Kill && w.Bs.Get(x.Other)?.Species >= 0).ToList(); if (hs.Count > 0) hasHunt++;
                 if (hs.Count > 0 && huntS.Length < 3000) { var h = hs.OrderByDescending(x => x.Score).First(); var o = w.Bs.Get(h.Other);
-                    huntS += $"\n     猎候选 {b.Id} 力{Xianxia.Act.Stamina.Fmax(b):F0}→{Species.All[o.Species].Name}{o.Id}({o.Mass:F0}kg 力{Xianxia.Act.Stamina.Fmax(o):F0}) 距{MathF.Sqrt((o.X - b.X) * (o.X - b.X) + (o.Y - b.Y) * (o.Y - b.Y)) * 10:F0}m P{h.P:F3} kg{h.Get.Kg:F1} 食{(h.Get.Kg > 0 ? h.P * ww.KeepValue(h.Get, 0) : 0):F3} 险{Xianxia.Volition.Others.Danger(ww, h, v, w.W.Tick):F3} 威{ww.ThreatRisk(h):F3} 分{h.Score:F3} 最好{pl.Max(x => x.Score):F3} s{h.Sec:F0}"; } } };
+                    huntS += $"\n     猎候选 {b.Id} 力{Xianxia.Act.Stamina.Fmax(b):F0}→{Species.All[o.Species].Name}{o.Id}({o.Mass:F0}kg 力{Xianxia.Act.Stamina.Fmax(o):F0}) 距{MathF.Sqrt((o.X - b.X) * (o.X - b.X) + (o.Y - b.Y) * (o.Y - b.Y)) * 10:F0}m P{h.P:F3} 剂{h.Dose:F4} 走{Xianxia.Volition.Others.Flee(ww, o.Id, 1, h.Dose):F2} 动{string.Join("", h.Acts.Select(a => a.Verb.ToString().Substring(0, 2)).Distinct())} 持{(h.Thing != null ? h.Thing.Mass.ToString("F1") + "/" + h.Thing.Edge : "-")} 实持{string.Join(",", w.W.Matter.All.Where(t => t.At == Where.Body && t.Holder == b.Id).Select(t => t.Mass.ToString("F1") + (t.Edge > 0 ? "刃" : "") + (t.Worn ? "穿" : "")))} 见持{ww.Held().Count} kg{h.Get.Kg:F1} 食{(h.Get.Kg > 0 ? h.P * ww.KeepValue(h.Get, 0) : 0):F3} 险{Xianxia.Volition.Others.Danger(ww, h, v, w.W.Tick):F3} 威{ww.ThreatRisk(h):F3} 分{h.Score:F3} 最好{pl.Max(x => x.Score):F3} s{h.Sec:F0}"; } } };
             var lastE = new System.Collections.Generic.Dictionary<int, (float e, float w, float pr)>();
             var shv0 = new System.Collections.Generic.Dictionary<int, float>();
             int fireSl = 0; wd.OnSlice += (w, now) => { foreach (var b in w.People) lastE[b.Id] = (b.Eaten, b.Worked, b.EatenPro); if (w.W.Matter.All.Any(t => t.Burning)) fireSl++; };
@@ -161,6 +161,16 @@ public static class WorldTests
             return 0;
         }
         int seed = int.Parse(Arg(args, "seed", "1")), years = int.Parse(Arg(args, "years", "30"));
+        if (Arg(args, "herd", "0") == "1")
+        {   // 只草木+小兽空跑：每季兔、鱼只数与群数
+            var w = WorldField.Fresh(seed); var L0 = w.Biota; L0.Populate(); int n = WorldField.GW * WorldField.GH;
+            for (int k = 0; k <= years * 12; k++)
+            {
+                if (k % 3 == 0) Console.WriteLine($"月{k} " + string.Join(" ", new[] { Species.Rabbit, Species.Fish }.Select(s2 => $"{Species.All[s2].Name}{Enumerable.Range(0, n).Sum(i => L0.HerdCount(s2, i)):F1}只/{Enumerable.Range(0, n).Sum(i => L0.HerdAt(s2, i)?.Count ?? 0)}群")));
+                w.Step(); w.Tick++;
+            }
+            return 0;
+        }
         if (Arg(args, "cache", "0") == "1")
         {   // 开天存档：生成、写、读各多久，文件多大
             var p = $"/tmp/xx_cache_{seed}.bin"; System.IO.File.Delete(p);
@@ -173,7 +183,7 @@ public static class WorldTests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var wd = World.Genesis(seed, gp); var L = wd.L;
         string Line() => string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L.Sum(s):F0}/{L.Ed[s].Sum():F0}"))
-            + " " + string.Join(" ", new[] { Species.Deer, Species.Wolf, Species.Bear }.Select(s => $"{Species.All[s].Name}{wd.Bs.All.Count(b => b.Alive && b.Species == s)}")) + $" 枯{L.Lit.Sum():F0}";
+            + " " + string.Join(" ", new[] { Species.Deer, Species.Wolf, Species.Bear }.Select(s => $"{Species.All[s].Name}{wd.Bs.All.Count(b => b.Alive && b.Species == s)}")) + $" 枯{L.Lit.Sum():F0} 兔只{Enumerable.Range(0, WorldField.GW * WorldField.GH).Sum(i => L.HerdCount(Species.Rabbit, i)):F1} 鱼只{Enumerable.Range(0, WorldField.GW * WorldField.GH).Sum(i => L.HerdCount(Species.Fish, i)):F0}";
         Console.WriteLine($"开局后 {Line()} 开局耗时 {sw.Elapsed.TotalSeconds:F0}s");
         { var Wt = wd.W.Water; int n = WorldField.GW * WorldField.GH; var land = Enumerable.Range(0, n).Where(i => wd.W.Terrain.Height[i] >= 0).ToList();
           var sorted = land.Select(i => Wt.Surf[i]).OrderByDescending(v => v).ToList();
@@ -190,9 +200,9 @@ public static class WorldTests
                     foreach (var t in wd.W.Matter.All) if (t.Qi.Any(float.IsNaN)) { Console.WriteLine($"  物{t.Id} 质{t.Mass} 干{t.Dry} " + string.Join(",", t.C)); break; }
                     return 1; } } }
             Console.WriteLine($"年{y} {Line()} {sw.Elapsed.TotalSeconds:F0}s");
-            { var dd = wd.Bs.All.Where(b => b.Species == Species.Deer).ToList(); var al = dd.Where(b => b.Alive).ToList();
-              Console.WriteLine($"   鹿 共{dd.Count} 活{al.Count} " + (al.Count > 0 ? $"龄{al.Average(b => b.Age):F1} 重{al.Average(b => b.Mass):F0} 储{al.Average(b => b.Reserve):F1} 亏{al.Average(b => b.Deficit):F1} 吃{al.Average(b => b.Eaten):F1} 需{al.Average(b => Xianxia.Body.BodyRules.Need(b)):F1} 母{al.Count(b => b.Female)} " : "") + "死因 " + string.Join(",", dd.Where(b => !b.Alive).GroupBy(b => b.Cause).Select(g => $"{g.Key}{g.Count()}")));
-              if (y == 1) Console.WriteLine("   死者 " + string.Join(" ", dd.Where(b => !b.Alive).Select(b => $"{(b.Female ? "F" : "M")}{b.Age:F1}/{b.Cause}/储{b.Reserve:F0}"))); }
+            foreach (int bsp in new[] { Species.Deer, Species.Wolf, Species.Bear }) { var dd = wd.Bs.All.Where(b => b.Species == bsp).ToList(); var al = dd.Where(b => b.Alive).ToList();
+              Console.WriteLine($"   {Species.All[bsp].Name} 共{dd.Count} 活{al.Count} " + (al.Count > 0 ? $"龄{al.Average(b => b.Age):F1} 重{al.Average(b => b.Mass):F0} 储{al.Average(b => b.Reserve):F1} 亏{al.Average(b => b.Deficit):F1} 吃{al.Average(b => b.Eaten):F1} 需{al.Average(b => Xianxia.Body.BodyRules.Need(b)):F1} 母{al.Count(b => b.Female)} " : "") + "死因 " + string.Join(",", dd.Where(b => !b.Alive).GroupBy(b => b.Cause).Select(g => $"{g.Key}{g.Count()}")));
+              if (y == 1 && bsp == Species.Deer) Console.WriteLine("   死者 " + string.Join(" ", dd.Where(b => !b.Alive).Select(b => $"{(b.Female ? "F" : "M")}{b.Age:F1}/{b.Cause}/储{b.Reserve:F0}"))); }
             if (Arg(args, "cells", "0") == "1") foreach (int ci in new[] { 0.2, 0.4, 0.5, 0.6, 0.8 }.Select(f => Enumerable.Range(0, WorldField.GW * WorldField.GH).Where(i => L.Land(i)).ElementAt((int)(f * Enumerable.Range(0, WorldField.GW * WorldField.GH).Count(i => L.Land(i))))))
             { float cap = wd.W.Water.GroundCap(ci); Console.WriteLine($"   格{ci} 7月{wd.W.Climate.Temp(ci, 7):F0}° 1月{wd.W.Climate.Temp(ci, 1):F0}° 雨7{wd.W.Climate.Rain(ci, 7):F0} 光{wd.W.Climate.Sun[ci]:F2} 湿{(cap > 0 ? wd.W.Water.Ground[ci] / cap : 0):F2} 养{L.Nut[ci]:F2} 枯{L.Lit[ci]:F0} " + string.Join(" ", Enumerable.Range(0, Biota.NS).Select(s => $"{Species.All[s].Name}{L.Mass[s][ci]:F1}"))); }
         }
@@ -253,6 +263,18 @@ public static class WorldTests
             T.True(Math.Abs(led[0]) < 1e-4 * l0[0], $"灵气账 {led[0]}"); T.True(Math.Abs(led[1]) < 1e-4 * Math.Abs(l0[1]) + 1, $"干物账 {led[1]}");
             T.True(Math.Abs(led[2]) < 1e-4 * Math.Abs(l0[2]) + 0.1, $"养分账 {led[2]}"); T.True(Math.Abs(led[3]) < 1e-6 * Math.Abs(l0[3]) + 50, $"水账 {led[3]} kg");
         });
+        T.Case("4a·8 守恒逐步：每一步前后四本账不动", () =>
+        {
+            var wd = World.Genesis(1); double[] prev = wd.Ledgers(); var bad = new System.Collections.Generic.Dictionary<string, double[]>();
+            wd.Probe = at => { var l = wd.Ledgers(); var d = new double[4]; for (int k = 0; k < 4; k++) d[k] = l[k] - prev[k]; prev = l;
+                if (!bad.TryGetValue(at, out var acc)) bad[at] = acc = new double[4]; for (int k = 0; k < 4; k++) acc[k] += d[k]; };
+            var l0 = wd.Ledgers();
+            for (int m = 0; m < 3; m++) wd.Month();
+            foreach (var kv in bad) Console.WriteLine($"      {kv.Key}: 灵{kv.Value[0]:G3} 干{kv.Value[1]:G3} 养{kv.Value[2]:G3} 水{kv.Value[3]:G3}");
+            var l = wd.Ledgers(); Console.WriteLine($"      三月合计：灵{l[0]-l0[0]:G3}/{l0[0]:G3} 干{l[1]-l0[1]:G3} 养{l[2]-l0[2]:G3} 水{l[3]-l0[3]:G3} kg");
+            // 容差只留 float 舍入：地表水 Surf 是 float（几百 m³ 的格每次增减舍入 ~0.01 kg），一月上万次增减；原先腐殖被吃掉不记（干 −199/3 月）、代谢水凭空生（水 +257/3 月）
+            T.True(Math.Abs(l[0] - l0[0]) < 1e-6 * Math.Abs(l0[0]) + 0.1, "灵气账"); T.True(Math.Abs(l[1] - l0[1]) < 2, "干物账"); T.True(Math.Abs(l[2] - l0[2]) < 0.05, "养分账"); T.True(Math.Abs(l[3] - l0[3]) < 20, "水账");
+        });
         T.Case("4a·7 性能：约 90 人一月耗时（上限 5 s ≈ 一年 1 分钟）", () =>
         {
             var wd = World.Genesis(3); var sw = System.Diagnostics.Stopwatch.StartNew(); wd.Month();
@@ -262,6 +284,23 @@ public static class WorldTests
     }
     public static void Diag()
     {
+        T.Case("诊断·水账分项", () =>
+        {
+            var wd = World.Genesis(1); var Wt = wd.W.Water; double s0 = System.Environment.GetEnvironmentVariable("XX_SEA0") != null ? Wt.Sea : 0; Wt.Sea -= s0;   // 海量减成 0 附近：看 double 舍入
+            double[] Parts() { decimal ds = 0, dg = 0; for (int i = 0; i < Wt.Surf.Length; i++) { ds += (decimal)(double)Wt.Surf[i]; dg += (decimal)(double)Wt.Ground[i]; } double surf = (double)ds, gr = (double)dg;
+                double bw = 0; foreach (var b in wd.Bs.All) if (b.Mass > 0) bw += Xianxia.Body.BodyRules.BodyWater(b);
+                double tw = 0; foreach (var t in wd.W.Matter.All) tw += t.C[0];
+                return new[] { (Wt.Sea + s0) * 1000, surf * 1000, gr * 1000, -Wt.MetMade * 1000, bw, tw }; }
+            var prev = Parts(); var acc = new System.Collections.Generic.Dictionary<string, double[]>();
+            var pl = wd.Ledgers(); var al = new System.Collections.Generic.Dictionary<string, double[]>();
+            wd.Probe = at => { var ll = wd.Ledgers(); if (!al.TryGetValue(at, out var b4)) al[at] = b4 = new double[4]; for (int k = 0; k < 4; k++) b4[k] += ll[k] - pl[k]; pl = ll; var l = Parts(); if (!acc.TryGetValue(at, out var a)) acc[at] = a = new double[6]; for (int k = 0; k < 6; k++) a[k] += l[k] - prev[k]; prev = l; };
+            wd.W.Probe = at => wd.Probe("W." + at);
+            var l0 = wd.Ledgers(); wd.Month();
+            Console.WriteLine($"      总 {l0[3]:G6} kg 干{l0[1]:G6} 养{l0[2]:G6} 灵{l0[0]:G6}");
+            Console.WriteLine($"      干总 {wd.L.DryTotal():G6} 固定累计 {wd.L.Fixed:G6} 呼出累计 {wd.L.Respired:G6} 养总 {wd.L.NutTotal():G6}");
+            foreach (var kv in al) Console.WriteLine($"      账 {kv.Key}: 灵{kv.Value[0]:G3} 干{kv.Value[1]:G3} 养{kv.Value[2]:G3} 水{kv.Value[3]:G3}");
+            foreach (var kv in acc) Console.WriteLine($"      {kv.Key}: 海{kv.Value[0]:G4} 面{kv.Value[1]:G4} 地{kv.Value[2]:G4} 代{kv.Value[3]:G4} 身{kv.Value[4]:G4} 物{kv.Value[5]:G4} 和{kv.Value.Sum():G4}");
+        });
         T.Case("诊断·4a 一月", () =>
         {
             var wd = World.Genesis(1); var gp = GenesisParams.Default;

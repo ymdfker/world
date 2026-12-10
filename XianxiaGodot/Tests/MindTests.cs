@@ -165,7 +165,7 @@ public static class MindTests
         {
             var w = W; w.Signals.Clear(); long t0 = 6000; w.Tick = t0;
             var m = At(800.5f, 640.5f); m.Female = true; var o = At(803.5f, 640.5f); var liar = At(830.5f, 640.5f);
-            m.PregnantAt = t0 - BodyRules.Gestation; m.PregFather = o.Id;
+            m.PregnantAt = t0 - (int)Xianxia.Life.Species.Human.Gestation; m.PregFather = o.Id;
             var c = BodyRules.Gestate(m, Bs, w, () => 0.5);
             T.True(c != null, "生下");
             Take(o);
@@ -188,7 +188,7 @@ public static class MindTests
             var w = W; w.Signals.Clear(); long t0 = 6500; w.Tick = t0;
             // 母亲闭着眼（看不见）生下孩子：她不靠看见自己的信号，而是身体知道
             var m = At(820.5f, 660.5f); m.Female = true; m.EyeK = 0; var o = At(823.5f, 660.5f);
-            m.PregnantAt = t0 - BodyRules.Gestation; m.PregFather = o.Id;
+            m.PregnantAt = t0 - (int)Xianxia.Life.Species.Human.Gestation; m.PregFather = o.Id;
             var c = BodyRules.Gestate(m, Bs, w, () => 0.5);
             T.True(c != null && m.Alive, "生下");
             Take(m);

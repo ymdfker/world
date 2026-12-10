@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 // 身体测试工具：共用一个世界、造人、算灵气总量（天地 + 东西 + 身体）
 using System;
 using System.Linq;
@@ -15,6 +16,15 @@ public static class BTH
         float e0 = b.Eaten; var a = new Xianxia.Act.Act { Verb = Xianxia.Act.Verb.Eat, Prey = prey, Sec = 600 };
         b.Queue = new Xianxia.Act.Queue(); b.Queue.Add(a); Xianxia.Act.Verbs.Do(new Xianxia.Act.Clock(L.F, L.Beasts), b, a, 1, 0, true);
         return b.Eaten - e0;
+    }
+    // 动物过一月（统一身体：同人的 BodyRules.Month）；死了变尸体。返回生下的（同窝都登记在 L.Beasts）
+    public static List<Body> BeastMonth(Body b, Xianxia.Life.Biota L)
+    {
+        int n0 = L.Beasts.All.Count;
+        Xianxia.Body.BodyRules.Month(b, L.F, L.Beasts, () => 0.5);
+        if (!b.Alive && b.Mass > 0) Xianxia.Body.BodyRules.Corpse(b, L.F);
+        var got = new List<Body>(); for (int k = n0; k < L.Beasts.All.Count; k++) got.Add(L.Beasts.All[k]);
+        return got;
     }
     public static Func<double> Rng(int seed = 1) { var r = new Random(seed); return () => r.NextDouble(); }
     public static double FieldSum(WorldField w) { double t = 0; foreach (var a in w.Field) foreach (var v in a) t += v; foreach (var a in w.Under) foreach (var v in a) t += v; return t; }

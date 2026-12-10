@@ -85,9 +85,9 @@ namespace Xianxia.Volition
             }
             // 不知道他爹娘是谁 ≠ 他没有爹娘：未长成的（GrowUp 岁前离不开养他的人）爹娘按在世算，身量按我所见的一般大人（同 Seen 的缺省）
             //   「未长成」「一般大人」按他那一种（鹿 2 岁长成、成年 80 kg）；原先一律按人的 GrowUp 16 岁 → 3 岁的成年鹿也当有爹娘来报仇
-            int kind = me.KindOf(victim); var vsp = kind >= 0 && kind < Xianxia.Life.Species.All.Length ? Xianxia.Life.Species.All[kind] : null;
-            float grow = vsp != null ? vsp.MatureYr : BodyRules.GrowUp, adult = vsp != null ? vsp.Adult : me.B.Mass;
-            if (me.M.Get(Subject.Body, victim, "Age")?.Value is int age && age < grow)
+            var vsp = Xianxia.Life.Species.Of(me.KindOf(victim));
+            float grow = vsp.MatureYr, adult = vsp.Adult;
+            if (me.M.Get(Subject.Body, victim, "Age")?.Value is float age && age < grow)
                 foreach (var prop in new[] { "MotherId", "FatherId" })
                 {
                     if (me.M.Get(Subject.Body, victim, prop) != null) continue;
@@ -110,20 +110,13 @@ namespace Xianxia.Volition
         {
             int kind = me.KindOf(who); float mass = MassOf(me, who);
             var v = new Vital();
-            int age = me.M.Get(Subject.Body, who, "Age")?.Value is int a ? a : (int)me.B.Age;
-            if (kind >= 0 && kind < Xianxia.Life.Species.All.Length)
-            {
-                var sp = Xianxia.Life.Species.All[kind];
-                v.N = sp.MaintK * MathF.Pow(mass, 0.75f); v.L = sp.LifeYr; v.A = Math.Min(age, sp.LifeYr * 0.5f);
-                v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3);
-            }
-            else
-            {
-                v.N = age < 2 ? BodyRules.NeedInfant : age < 16 ? BodyRules.NeedChild : BodyRules.NeedAdult;
-                v.L = me.B.Life > 0 ? me.B.Life : 70; v.A = age;
-                v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3) * (age < 14 || age > 60 ? 0.5f : 1);
-                v.Pn = BodyRules.ProtNeedOf(age); v.Pr = v.Pn;   // 当他蛋白也刚够一月
-            }
+            float age = me.M.Get(Subject.Body, who, "Age")?.Value is float a ? a : me.B.Age;
+            // 一切物种同式：所见的身量 → 基础需要、蛋白需要、力（∝ 肌截面 ∝ M^2/3）；寿元按他那一种的平均。不知他饿不饿：当他刚够一月
+            var sp = Xianxia.Life.Species.Of(kind);
+            v.N = BodyRules.BasalMonth(sp, mass); v.L = sp.LifeYr; v.A = age;
+            v.F = Stamina.F0 * MathF.Pow(mass / 60, 2f / 3);
+            v.Pn = BodyRules.ProtNeedOf(sp, mass); v.Pr = v.Pn;
+            v = Vital.Kind(v, sp);
             v.R = v.N; v.Tc = 37;
             if (me.M.Get(Subject.Body, who, "Cry")?.Tick >= me.Tick) v.R = 0;   // 这会儿在哭：当他已没了储备
             if (me.M.Get(Subject.Body, who, "Ate") is Fact af && af.Tick >= me.Tick && af.Value is float ate) v.R += ate;   // 本月见他吃了的

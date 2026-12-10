@@ -12,7 +12,7 @@ namespace Xianxia.Body
         public static readonly float[] RealmLife = { 100, 180, 400, 900 };
         public const float AbsorbK = 0.22f;          // 被动吸纳：每月吸 = 浓度 × AbsorbK × 效率 × 专注倍数
         public const float InductK = 0.05f;          // 引气入体：每月灌进未开亲近窍穴 = 浓度 × InductK
-        public const float MortalLifeMin = 55, MortalLifeMax = 85;
+        
         public const float DanLoss = 0.10f;
         public const float Z = 100;                  // 筑基所需已开容量合计
         public const float DanBase = 1600, YingBase = 9000;
@@ -31,16 +31,21 @@ namespace Xianxia.Body
 
         // ---------- 出生 ----------
         // elem / cap0 为空时按第一代掷法（开天初始条件），否则照抄（遗传在受孕时定，见 Conceive）
-        public static Body Born(Bodies all, float x, float y, float age, long tick, Func<double> rng, int[] elem = null, float[] cap0 = null)
+        // 生（或放）一个身体：物种数据定身量、寿元、感官、肠胃（一切物种同式）
+        public static Body Born(Bodies all, float x, float y, float age, long tick, Func<double> rng, int[] elem = null, float[] cap0 = null, int species = -1)
         {
-            var b = new Body { X = x, Y = y, Age = age, BornTick = tick };
+            var sp = Xianxia.Life.Species.Of(species);
+            var b = new Body { X = x, Y = y, Age = age, BornTick = tick, Species = species };
             if (elem == null) Meridians.RollFirst(b.XueElem, b.XueCap0, rng);
             else { Array.Copy(elem, b.XueElem, Body.Xue); Array.Copy(cap0, b.XueCap0, Body.Xue); }
             Recalc(b);
             b.Female = rng() < 0.5;
             b.Drive = Drive.Roll(Drive.Human, rng);
-            b.Life = R(rng, MortalLifeMin, MortalLifeMax);
-            if (age < GrowUp) b.Mass = Grown(age);   // 人（动物另由 Beast 定身量）
+            b.Life = sp.LifeYr * R(rng, 0.8f, 1.2f);   // 寿元：物种平均 ×（0.8–1.2）
+            b.Mass = Xianxia.Body.BodyRules.MassAt(sp, age);
+            // 体温：会发抖产热的（恒温）37 °C；不会的（变温）体温随所处，鱼游到自己的适温处（Beitinger & Fitzpatrick 1979，鱼的行为调温）
+            b.Tc = sp.ShiverMax > 0 ? 37 : sp.TOpt;
+            b.EyeK = sp.EyeK; b.EarK = sp.EarK; b.NoseK = sp.NoseK; b.GutK = sp.IntakeK;
             b.Reserve = (age <= 0 ? NewbornReserve : ReserveMonths) * Need(b);   // 初生只有几天的底子
             b.ProtRes = ProtResMonths * ProtNeed(b);
             return all != null ? all.Add(b) : b;

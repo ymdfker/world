@@ -1,8 +1,8 @@
 // 阶段 4a：守恒账与年快照
 //   灵气：天地（地上 + 地下）+ 草木 + 身体 + 东西
-//   干物：Biota.Balance 的干物账（草木、枯物、东西、腐殖、大兽，扣掉放进来的、光合、呼出）+ 人吞下的干料 − 人流出的血里的蛋白
-//   养分：Biota.Balance 的养分账 + 养分系数 ×（人吞下的 − 血里流出的）
-//   水：水体 + 东西里的水 − 人缺的水（身体的水 = 常数 − 缺水）− 开局放进来的
+//   干物：Biota.Balance 的干物账（草木、枯物、东西、腐殖、一切身体的有机干物，扣掉放进来的、光合、呼出）
+//   养分：Biota.Balance 的养分账
+//   水：水体 + 东西里的水 + 一切身体里的水（Mass × 水比 − 缺水）− 开局放进来的
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,24 +16,17 @@ namespace Xianxia.Worlds
     {
         public double AddedDry, AddedWater;
         public double[] Ledger0;
-        static readonly int[] DryIdx = { 1, 2, 3, 7, 8 };   // 与 Biota.DryTotal 记的成分一致
-
+        
         public double[] Ledgers()
         {
             double qi = L.QiTotal() + Bs.Qi();
             for (int e = 0; e < 5; e++) { foreach (var v in W.Field[e]) qi += v; foreach (var v in W.Under[e]) qi += v; }
             foreach (var t in W.Matter.All) for (int e = 0; e < 5; e++) qi += t.Qi[e];
-            double ate = 0, blood = 0, lack = 0;
-            foreach (var b in Bs.All)
-            {
-                if (b.Species >= 0) continue;
-                foreach (int k in DryIdx) ate += b.Ate[k];
-                blood += 0.2 * b.BledOut; lack += b.WaterLack;
-            }
-            var (dry, nut) = L.Balance();
-            double water = W.Water.TotalVolume() * 1000 - lack - AddedWater;
+            var (dry, nut) = L.Balance();   // 身体的有机干物已在 DryTotal 里（一切物种同式）
+            double water = (W.Water.TotalVolume() - W.Water.MetMade) * 1000 - AddedWater;   // 代谢生的水另记（同干物账扣呼出）
+            foreach (var b in Bs.All) if (b.Mass > 0) water += Xianxia.Body.BodyRules.BodyWater(b);
             foreach (var t in W.Matter.All) water += t.C[0];
-            return new[] { qi, dry + ate - blood - CorpseDry, nut + Biota.NutK * (ate - blood - CorpseDry), water };
+            return new[] { qi, dry, nut, water };
         }
 
         public void Snapshot()

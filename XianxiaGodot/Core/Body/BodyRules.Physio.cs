@@ -6,15 +6,15 @@ using Xianxia.Rules;
 
 namespace Xianxia.Body
 {
-    public struct Env { public bool On, Water; public float Ta, Wind, Rclo, Fire, Fur; }   // Fur > 0：大兽算体温（毛皮热阻）   // 气温 °C、风 m/s、衣热阻 m²K/W、受火 W；脚下能喝
+    public struct Env { public bool On, Water; public float Ta, Wind, Rclo, Fire, Fur; }   // On：有气候（算了环境）；气温 °C、风 m/s、衣热阻 m²K/W、毛热阻 m²K/W、受火 W；脚下能喝
 
     public static partial class BodyRules
     {
-        public const float BodyCp = 3500, BasalW = 1.2f, Rtissue = 0.08f, WindBase = 3;   // J/kg/K；W/kg（BMR≈1500 kcal/天）；m²K/W（收缩血管）；m/s（地面常年风）
-        public const float ShiverMax = 4, SweatPerDeg = 0.5f / 3600, SweatMax = 1.5f / 3600, Latent = 2.4e6f;   // ×基础（最多约 5 倍 BMR，Haman 2004）；kg/s/°C；kg/s；J/kg
-        public const float WaterBasal = 2.0f / 60 / 86400;   // kg/(kg·s)：呼吸、尿、皮肤约 2 L/天/60 kg（IOM）
+        public const float BodyCp = 3500, Rtissue = 0.08f, WindBase = 3;   // J/kg/K；W/kg（BMR≈1500 kcal/天）；m²K/W（收缩血管）；m/s（地面常年风）
+        public const float Latent = 2.4e6f;   // 汗的汽化潜热 J/kg（发抖、出汗上限按物种：Species.ShiverMax、Evap）
+        public const float WaterBasal60 = 2.0f / 86400;   // kg/s：60 kg 的人呼吸、尿、皮肤约 2 L/天（IOM）
         public const float LackWeak = 0.05f, LackDie = 0.12f, DrinkSlack = 0.01f, RiverM3 = 0.5f;   // 失水/体重：衰弱、渴死（10–15 %）；可多喝；所在格地表积水 ≥ 0.5 m³ 算水边（河湖泉）
-        public const float Frostbite = 35, ColdDeath = 28, HeatDeath = 42;   // 失温、重度失温致死、中暑致死 °C
+        public const float Frostbite = 35;   // 失温 °C（致死温按物种：Species.ColdDeath、HeatDeath）
         public const float BloodK = 0.07f, BleedDie = 0.4f, ClotTau = 600;   // 血量/体重（70 mL/kg）；失血致死比（IV 级）；凝血 s
         public const float Sigma = 5.67e-8f, FlameK = 4, FaceArea = 0.5f;   // 火焰面积约柴的 4 倍；身体迎火面 m²
         const float Step = 300;
@@ -22,11 +22,20 @@ namespace Xianxia.Body
         public static float Area(float mass) => 0.11f * MathF.Pow(mass, 2f / 3);   // DuBois：60 kg ≈ 1.7 m²
         public static float BloodVol(Body b) => BloodK * b.Mass;
 
-        // 衣：厚度 = 体积 ×（散料蓬松）/ 体表；干皮毛 k≈0.04 W/mK，湿了大打折扣
+        // 衣：厚度 = 体积 ×（散料蓬松）/ 体表；导热率 = 实心部分（按质量配比的成分导热率）与夹着的静止空气串联
+        //   （蓬松倍数 f：实心占 1/f、空气占 1 − 1/f）。兽皮（成块 0.1）≈0.03 W/mK（实测毛皮 0.03–0.05，Scholander 1950）；湿了水的导热率 0.6 进实心部分。
+        //   原式一律 0.04（当它是毛皮）→ 石块、石片也算一层保暖、被「穿」上，穿着的不当家伙用，人就空手猎
         public static float Insul(Thing t, float area)
-        {
-            float thick = t.Volume * (1 + 9 * (1 - t.Block)) / area, k = 0.04f + 0.5f * Math.Max(0, t.Moisture - 0.15f);
-            return thick / k;
+        {   // 厚度由干的骨架定（蓬松度 f = 总体积 / 骨架体积）；水不撑厚，挤掉孔里的空气。干的骨架+空气串联；水顺毛/纤维连成通路，与之并联
+            //   （Wiener 并联界）。实测：12 种鸟兽皮毛湿透热阻约为干的一半，失去的主要是经水传走的热（"Effects of wetting of insulation
+            //   of bird and mammal coats", J. Therm. Biol.）；海豹毛浸水热阻降 84–92%（"Thermal function of phocid seal fur"）
+            float m = t.Mass; if (m <= 0) return 0;
+            int iw = (int)Comp.Water; float vw = t.C[iw] / Comps.Density[iw], vs = t.Volume - vw, ms = m - t.C[iw];
+            if (vs <= 0 || ms <= 0) return 0;
+            float f = 1 + 9 * (1 - t.Block), ks = 0; for (int c = 0; c < Comps.N; c++) if (c != iw) ks += t.C[c] / ms * Comps.K[c];
+            float vb = vs * f, pw = Math.Min(vw, vb - vs) / vb, pa = 1 - 1 / f - pw;
+            float rd = (1 / f) / Math.Max(1e-3f, ks) + pa / Comps.KAir, kd = (1 - pw) / Math.Max(1e-6f, rd);   // 干相串联（占 1 − pw）
+            return vb / area / (kd + pw * Comps.K[iw]);
         }
         // 火的辐射：σ·面积·(T⁴ − Ta⁴)，向四周均匀，按距离平方衰减
         public static float Radiant(Thing t, float d, float ta)
@@ -51,47 +60,29 @@ namespace Xianxia.Body
                 }
             }
         }
-        public static Env EnvOf(Body b, WorldField w, EnvIndex ix)
+        // 所处环境（一切身体同式）：气温（屋里按屋温；水里按水温）、风、穿着的衣、长在身上的毛（冬夏毛按物种）、火的辐射、脚下能不能喝
+        //   毛皮 = 脱不下的一层衣，热阻与衣串联相加。夏毛 5–9 月（白尾鹿 5–6 月换夏毛、9 月换冬毛）
+        //   水温：液态水不低于 0 °C，结冰的水体底下约 4 °C（水的密度最大处）→ 水里取 max(气温, 4)
+        public static Env EnvOf(Body b, WorldField w, EnvIndex ix = null)
         {
-            if (ix == null) return EnvOf(b, w);
-            var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
-            if (!e.On) return BeastEnv(b, w);
+            var e = new Env { On = b.Alive && w?.Climate != null };
+            if (!e.On) return e;
+            var sp = Xianxia.Life.Species.Of(b);
             int big = b.Cell, mo = w.Month;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
             int room = w.Shape != null ? w.Shape.RoomAt(fx, fy) : 0;
             float rt = room > 0 ? w.Shape.RoomTemp(room) : float.NaN;
             e.Ta = !float.IsNaN(rt) ? rt : w.Climate.Temp(big, mo, w.Anomaly != null ? w.Anomaly[big] : 0);
-            e.Wind = room > 0 ? 0.1f : WindBase * w.Climate.WindSpeed(big, mo);
-            float A = Area(b.Mass), mx = Mx(b), my = My(b);
-            if (ix.Worn.TryGetValue(b.Id, out var wl)) foreach (var t in wl) if (t.Worn && t.Holder == b.Id && t.At == Where.Body) e.Rclo += Insul(t, A);
-            foreach (var t in ix.Fires) if (t.Burning) { var (x, y) = w.Matter.Pos(t); e.Fire += Radiant(t, MathF.Sqrt((x - mx) * (x - mx) + (y - my) * (y - my)), e.Ta); }
-            e.Water = w.Water != null && w.Water.Surf[big] >= RiverM3;
-            return e;
-        }
-        // 大兽：只要气温、风、毛皮（夏毛 5–9 月：白尾鹿 5–6 月换夏毛、9 月换冬毛）；意志看的 On 仍为假（不穿衣、不烤火）
-        public static Env BeastEnv(Body b, WorldField w)
-        {
-            var e = new Env();
-            if (!b.Alive || b.Species < 0 || w?.Climate == null) return e;
-            var sp = Xianxia.Life.Species.All[b.Species]; if (sp.FurW <= 0) return e;
-            int big = b.Cell, mo = w.Month;
-            e.Ta = w.Climate.Temp(big, mo, w.Anomaly != null ? w.Anomaly[big] : 0);
-            e.Wind = WindBase * w.Climate.WindSpeed(big, mo);
-            e.Fur = mo >= 5 && mo <= 9 ? sp.FurS : sp.FurW;
-            return e;
-        }
-        public static Env EnvOf(Body b, WorldField w)
-        {
-            var e = new Env { On = b.Alive && b.Species < 0 && w?.Climate != null };
-            if (!e.On) return BeastEnv(b, w);
-            int big = b.Cell, mo = w.Month;
-            int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
-            int room = w.Shape != null ? w.Shape.RoomAt(fx, fy) : 0;
-            float rt = room > 0 ? w.Shape.RoomTemp(room) : float.NaN;
-            e.Ta = !float.IsNaN(rt) ? rt : w.Climate.Temp(big, mo, w.Anomaly != null ? w.Anomaly[big] : 0);
+            if (w.Biota != null && w.Biota.Wet(big)) e.Ta = Math.Max(e.Ta, 4);
             e.Wind = room > 0 ? 0.1f : WindBase * w.Climate.WindSpeed(big, mo);   // 屋顶墙挡风
+            e.Fur = mo >= 5 && mo <= 9 ? sp.FurS : sp.FurW;
             float A = Area(b.Mass), mx = Mx(b), my = My(b);
-            if (w.Matter != null) foreach (var t in w.Matter.All)
+            if (ix != null)
+            {
+                if (ix.Worn.TryGetValue(b.Id, out var wl)) foreach (var t in wl) if (t.Worn && t.Holder == b.Id && t.At == Where.Body) e.Rclo += Insul(t, A);
+                foreach (var t in ix.Fires) if (t.Burning) { var (x, y) = w.Matter.Pos(t); e.Fire += Radiant(t, MathF.Sqrt((x - mx) * (x - mx) + (y - my) * (y - my)), e.Ta); }
+            }
+            else if (w.Matter != null) foreach (var t in w.Matter.All)
             {
                 if (t.At == Where.Body && t.Holder == b.Id) { if (t.Worn) e.Rclo += Insul(t, A); }
                 else if (t.Burning) { var (x, y) = w.Matter.Pos(t); e.Fire += Radiant(t, MathF.Sqrt((x - mx) * (x - mx) + (y - my) * (y - my)), e.Ta); }
@@ -100,77 +91,66 @@ namespace Xianxia.Body
             return e;
         }
 
+        // 一切身体同一体温式：基础产热（BasalW）+ 做功余热 + 发抖（≤ 物种上限 × 基础）+ 火 − 蒸发（出汗 / 喘，≤ 物种上限），
+        //   经组织、衣 + 毛、表面换热散到气温。变温动物（基础小、不抖不汗）体温自然随环境
+        static float Gs(Body b, Env e) => Area(b.Mass) / (Rtissue + e.Rclo + e.Fur + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));   // W/K；表面换热 h = 辐射≈4.7 + 自然对流 3 + 强迫 8.3√v
         // 本体感的热平衡（意志预测用，与 Physio 同式）：此环境里撑得住的稳态体温、为撑住要发抖的功率 W
         public static (float tq, float shivW) Steady(Body b, Env e)
         {
             if (!e.On) return (37, 0);
-            float M = b.Mass, basal = BasalW * M, G = Area(M) / (Rtissue + e.Rclo + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));
+            float basal = BasalW(b), G = Gs(b, e), smax = Xianxia.Life.Species.Of(b).ShiverMax;
             float t0 = e.Ta + (basal + e.Fire) / G; if (t0 >= 36.8f) return (Math.Min(t0, 37), 0);   // 不抖就够暖（热了出汗，这里不算）
+            if (smax <= 0) return (t0, 0);
             float t1 = (G * e.Ta + basal * (1 + 3 * 36.8f) + e.Fire) / (G + 3 * basal);            // 抖得住：抖 = basal·3·(36.8 − Tc)
-            if (3 * (36.8f - t1) <= ShiverMax) return (t1, basal * 3 * (36.8f - t1));
-            return (e.Ta + (basal * (1 + ShiverMax) + e.Fire) / G, basal * ShiverMax);            // 抖到顶也撑不住
+            if (3 * (36.8f - t1) <= smax) return (t1, basal * 3 * (36.8f - t1));
+            return (e.Ta + (basal * (1 + smax) + e.Fire) / G, basal * smax);                       // 抖到顶也撑不住
         }
+        // 失水 kg/s：呼吸、尿、皮肤。人约 2 L/天/60 kg（IOM 2004）；哺乳类水周转 ∝ M^0.82（Nagy & Peterson 1988）→ 按体重异速，以人定标；× 物种倍数（淡水鱼 0）
+        public static float WaterLoss(Body b) => Xianxia.Life.Species.Of(b).WaterK * WaterBasal60 * MathF.Pow(Math.Max(1e-4f, b.Mass) / 60, 0.82f);
 
         // 推进 dt 秒；P = 机械功率 W（做功热 = P·(1/η − 1)，即 75 %）
         public static void Physio(Body b, float P, double dt)
         {
-            if (b.Species >= 0)
-            {   // 大兽：出血同人；体温同人的式子（基础代谢按 Kleiber、毛皮代衣、出汗/喘按物种上限），不算失水与发抖耗能（兽的吃喝走物种代谢，见边界）
-                if (!b.Alive || dt <= 0) return;
-                for (double left = dt; left > 0 && b.Doom == null; left -= Step)
-                {
-                    float h = (float)Math.Min(Step, left);
-                    BleedFor(b, h); if (b.Bled >= BleedDie * BloodVol(b)) { b.Doom = "bleed"; break; }
-                    if (b.Env.Fur <= 0) { if (b.Bleed <= 0) break; continue; }
-                    BeastHeat(b, P, h);
-                }
+            if (!b.Alive || dt <= 0) return;
+            var sp = Xianxia.Life.Species.Of(b);
+            if (!b.Env.On)   // Env.On = 世界算了气候（EnvOf 对一切身体同式设）；不是人/兽标记
+            {   // 无气候的世界（多代搭架、小测试）：只算出血
+                for (double left = dt; left > 0 && b.Doom == null && b.Bleed > 0; left -= Step)
+                { BleedFor(b, (float)Math.Min(Step, left)); if (b.Bled >= BleedDie * BloodVol(b)) b.Doom = "bleed"; }
                 return;
             }
-            if (!b.Env.On || !b.Alive || b.Species >= 0 || dt <= 0) return;
-            var e = b.Env; float M = b.Mass, C = BodyCp * M, basal = BasalW * M;
-            float G = Area(M) / (Rtissue + e.Rclo + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));   // W/K；表面换热 h = 辐射≈4.7 + 自然对流 3 + 强迫 8.3√v
+            var e = b.Env; float M = b.Mass, C = BodyCp * M, basal = BasalW(b), A = Area(M);
+            float G = Gs(b, e), evapMax = sp.Evap * A / 3600, waterLoss = WaterLoss(b);
             float work = P * (1 / Xianxia.Act.Stamina.Eta - 1);
             for (double left = dt; left > 0 && b.Doom == null; left -= Step)
             {
                 float h = (float)Math.Min(Step, left);
-                float shiv = basal * Math.Clamp(3 * (36.8f - b.Tc), 0, ShiverMax);
-                float sweat = Math.Clamp(SweatPerDeg * (b.Tc - 37), 0, SweatMax) * (b.WaterLack > LackWeak * M ? 0.5f : 1);
+                float shiv = basal * Math.Clamp(3 * (36.8f - b.Tc), 0, sp.ShiverMax);
+                float sweat = Math.Clamp((b.Tc - 37) / 3, 0, 1) * evapMax * (b.WaterLack > LackWeak * M ? 0.5f : 1);   // 每高 1 °C 开到上限的 1/3；缺水则减半
                 float qin = basal + work + shiv + e.Fire - sweat * Latent;
                 float teq = e.Ta + qin / G, t1 = teq + (b.Tc - teq) * MathF.Exp(-G * h / C);
                 b.HeatMade += (double)(basal + work + shiv) * h; b.HeatFire += (double)e.Fire * h;
                 b.HeatLost += (double)qin * h - (double)C * (t1 - b.Tc) + (double)sweat * Latent * h;   // 散失 = 收入 − 存下（含出汗蒸发）
                 b.Tc = t1;
                 b.Worked += shiv * h / Xianxia.Act.Stamina.JPerKg; b.Shivered += shiv * h / Xianxia.Act.Stamina.JPerKg;   // 发抖直接耗能（不经肌肉效率）
-                float lost = (WaterBasal * M + sweat) * h; b.WaterLack += lost; b.WaterOut += lost;
+                float lost = (waterLoss + sweat) * h; b.WaterLack += lost; b.WaterOut += lost;
                 BleedFor(b, h);
                 if (b.WaterLack >= LackDie * M) b.Doom = "thirst";
-                else if (b.Tc <= ColdDeath) b.Doom = "cold";
-                else if (b.Tc >= HeatDeath) b.Doom = "heat";
+                else if (b.Tc <= sp.ColdDeath) b.Doom = "cold";
+                else if (b.Tc >= sp.HeatDeath) b.Doom = "heat";
                 else if (b.Bled >= BleedDie * BloodVol(b)) b.Doom = "bleed";
             }
         }
-        public const float KleiberW = 3.39f;   // 基础代谢 70 kcal/天 · M^0.75 = 3.39 W · M^0.75（Kleiber 1961）
-        static void BeastHeat(Body b, float P, float h)
-        {
-            var e = b.Env; var sp = Xianxia.Life.Species.All[b.Species];
-            float M = b.Mass, C = BodyCp * M, basal = KleiberW * MathF.Pow(M, 0.75f), A = Area(M);
-            float G = A / (Rtissue + e.Fur + 1 / (7.7f + 8.3f * MathF.Sqrt(Math.Max(0, e.Wind))));
-            float work = P * (1 / Xianxia.Act.Stamina.Eta - 1);
-            float shiv = basal * Math.Clamp(3 * (36.8f - b.Tc), 0, ShiverMax);
-            float evap = Math.Clamp(SweatPerDeg / SweatMax * (b.Tc - 37), 0, 1) * sp.Evap * A / 3600;   // 同人：每高 1 °C 开到上限的 1/3
-            float qin = basal + work + shiv - evap * Latent;
-            float teq = e.Ta + qin / G; b.Tc = teq + (b.Tc - teq) * MathF.Exp(-G * h / C);
-            if (b.Tc >= HeatDeath) b.Doom = "heat";
-            else if (b.Tc <= ColdDeath) b.Doom = "cold";
-        }
+        // 出血：流出的血 80 % 水、20 % 蛋白（干物）。身体按实重记：干物从身量扣（按身体的有机干物比折回湿重），水从身体的水扣（WaterLack 补差）——
+        //   两本账都精确；失去的身量靠吃够长回（Grow），血量由 HealBody 回。原式：人只记缺水、蛋白从储备扣（身量不变），兽按干重扣、水从海来 → 一式
         static void BleedFor(Body b, float h)
         {
             if (b.Bleed <= 0) return;
             float k = MathF.Exp(-h / ClotTau), lost = b.Bleed * ClotTau * (1 - k);
             b.Bleed *= k; if (b.Bleed < 1e-7f) b.Bleed = 0;
             b.Bled += lost; b.BloodOut += lost;
-            b.WaterLack += 0.8f * lost;                                     // 血里的水
-            float p = 0.2f * lost, use = Math.Min(b.ProtRes, p); b.ProtRes -= use; b.ProtDef += p - use;   // 血里的蛋白
+            var sp = Xianxia.Life.Species.Of(b); float org = sp.DryFrac * (1 - sp.Mineral), dm = Math.Min(b.Mass, 0.2f * lost / org);
+            b.Mass -= dm; b.WaterLack += 0.8f * lost - dm * (1 - sp.DryFrac);
         }
 
         // 结清：失水归海、血落地、判死
@@ -185,11 +165,6 @@ namespace Xianxia.Body
             if (b.BloodOut <= 1e-5f || w?.Matter == null) return;
             int fx = Math.Clamp((int)(b.X * Shape.N), 0, Shape.FW - 1), fy = Math.Clamp((int)(b.Y * Shape.N), 0, Shape.FH - 1);
             w.Matter.Make(fx, fy, (Comp.Water, 0.8f * b.BloodOut), (Comp.Protein, 0.2f * b.BloodOut));   // 流出的血落在地上
-            if (b.Species >= 0)
-            {   // 动物的身量按干重记、水随海（同 Beast.Corpse）：流出的血的干物从身量扣，水从海来
-                b.Mass = Math.Max(0, b.Mass - 0.2f * b.BloodOut / Xianxia.Life.Species.All[b.Species].DryFrac);
-                if (w.Water != null) w.Water.Sea -= 0.8f * b.BloodOut / 1000;
-            }
             b.BledOut += b.BloodOut; b.BloodOut = 0;
         }
         // 每月：切口、挫伤愈合，回血（血浆几天、红细胞四到六周）；蛋白缺则慢
@@ -206,10 +181,10 @@ namespace Xianxia.Body
         public static float BodyHurt(Body b) => b.Bruise / (Xianxia.Act.Work.BruiseDie * Math.Max(1, b.Mass) / 60) + 100 * b.Wound + b.Bled / (BleedDie * Math.Max(1e-3f, BloodVol(b)));
 
         // 进身体的水：先补缺，多的尿走归海
-        static void Hydrate(Body b, float kg, WorldField w)
+        public static void Hydrate(Body b, float kg, WorldField w)
         {
             if (kg <= 0) return;
-            float use = b.Species < 0 ? Math.Min(kg, b.WaterLack) : 0; b.WaterLack -= use;
+            float use = Math.Min(kg, b.WaterLack); b.WaterLack -= use;
             if (kg - use > 0 && w?.Water != null) w.Water.Sea += (kg - use) / 1000;
         }
         // 喝：手里盛水的东西，或水边（所在大格地表水够多）。返回喝下 kg

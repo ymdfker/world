@@ -15,6 +15,10 @@ namespace Xianxia.Rules
         public const int N = 9;
         //                                      水     纤维   糖     脂     炭     矿物   金属   腐殖   蛋白
         public static readonly float[] Density = { 1000, 600, 1500, 950, 400, 2600, 7800, 1200, 1350 };          // kg/m³
+        // 导热率 W/(m·K)（实心）：水 0.6；木材横纹 0.12–0.2 取 0.15、皮革 0.16、动物脂 0.2、干淀粉/糖 0.3、炭 0.1、干腐殖 0.25（ASHRAE Fundamentals 2017 第 33 章）；
+        //   花岗岩等 2–3 取 2.5（Clauser & Huenges 1995）；青铜/铁 50–80 取 50
+        public static readonly float[] K       = { 0.6f, 0.15f, 0.3f, 0.2f, 0.1f, 2.5f, 50, 0.25f, 0.16f };
+        public const float KAir = 0.026f;   // 静止空气 W/(m·K)
         public static readonly float[] Cp      = { 4.2f, 1.7f, 1.3f, 2.5f, 0.8f, 0.8f, 0.45f, 1.5f, 1.6f };     // kJ/(kg·°C)
         public static readonly float[] Ignite  = { 1e9f, 300, 280, 250, 400, 1e9f, 1e9f, 1e9f, 250 };          // 燃点 °C
         public static readonly float[] HeatMJ  = { 0, 17, 16, 30, 30, 0, 0, 0, 17 };                          // 燃烧热 MJ/kg
@@ -76,7 +80,7 @@ namespace Xianxia.Rules
         public Matter(WorldField f) { _f = f; Humus = new float[WorldField.GW * WorldField.GH]; }
         Shape S => _f.Shape; Climate Cl => _f.Climate; Water W => _f.Water;
 
-        public Thing Add(Thing t) { t.Id = _next++; All.Add(t); if (t.At == Where.Ground && S != null) S.Touch(Shape.BigOf(t.Fx, t.Fy)); return t; }
+        public Thing Add(Thing t) { t.Id = _next++; All.Add(t); if (t.At == Where.Ground && S != null && Shape.InFine(t.Fx, t.Fy)) S.Touch(Shape.BigOf(t.Fx, t.Fy)); return t; }   // 图外没有地形格可动
         public void Remove(Thing t) => All.Remove(t);
         public Thing Make(int fx, int fy, params (Comp c, float kg)[] parts)
         {

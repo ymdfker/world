@@ -54,7 +54,7 @@ namespace Xianxia.Sense
                     float c = SeeBody(sc, me, b, out float lv); if (c < 1) continue;
                     var g = Organs.GradeOf(c);
                     into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = BodyRules.Mx(b), Y = BodyRules.My(b), Level = lv, Clarity = c, Grade = g, Body = true,
-                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? (int)b.Age : -1, Mass = g >= Grade.Kind ? b.Mass : 0, Who = g >= Grade.Who ? b.Id : 0,
+                        Kind = g >= Grade.Kind ? b.Species : int.MinValue, Age = g >= Grade.Kind ? b.Age : -1, Mass = g >= Grade.Kind ? b.Mass : 0, Who = g >= Grade.Who ? b.Id : 0,
                         Looks = g >= Grade.Kind ? FleshLooks : -1 });   // 看得出是哪类，也就看得出是一身皮肉（同类也是；吃不吃由意志算代价）
                     // 手里拿着的东西：与身体同一条视线，清晰度按大小比
                     if (sc.InHand.TryGetValue(b.Id, out var held))
@@ -183,6 +183,8 @@ namespace Xianxia.Sense
                     float px = (x + 0.5f) * cm, py = (y + 0.5f) * cm, d = Math.Max(cm / 2, Dist(mx, my, px, py));
                     float c = eye * sc.LightAt(px, py, here ? 0 : d / (eye * PatchSize)) * PatchSize / d; if (c < 1 && !here) continue;
                     c = Math.Max(c, 1); var g = Organs.GradeOf(c);
+                    if (w.Water != null && (w.Water.Surf[i] >= BodyRules.RiverM3 || here))   // 统一身体：一切身体都要喝，都看得见水（原兽在下面 continue 掉，看不见水）。脚下这格有没有水总看得出（记得的水干了，走到跟前就知道）
+                        into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Water", To = w.Water.Surf[i] >= BodyRules.RiverM3 } });
                     if (me.Species >= 0)
                     {   // 兽看地：自己认得的草木（食谱里的）在这格有多少啃得着的（一眼看得出一片青草、灌丛；同 Ripe 的看法）
                         if (L == null) continue; float fo = 0; foreach (int p in Xianxia.Life.Species.All[me.Species].Eats) if (Xianxia.Life.Species.All[p].Plant) fo += L.Avail(p, i);
@@ -199,8 +201,6 @@ namespace Xianxia.Sense
                             float n = Xianxia.Act.Work.Count(L, gs, i);
                             if (n >= 1 || here) into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = gs == Xianxia.Life.Species.Fish ? "Fish" : "Rabbit", To = n >= 1 ? n : 0f } });
                         }
-                    if (w.Water != null && (w.Water.Surf[i] >= BodyRules.RiverM3 || here))   // 脚下这格有没有水总看得出（记得的水干了，走到跟前就知道）
-                        into.Add(new Percept { Tick = w.Tick, By = Channel.Light, X = px, Y = py, Clarity = c, Grade = g, What = new Change { Of = Subject.Cell, Id = i, Prop = "Water", To = w.Water.Surf[i] >= BodyRules.RiverM3 } });
                 }
         }
         static bool Mine(Signal s, Body me)

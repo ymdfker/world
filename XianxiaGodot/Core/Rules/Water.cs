@@ -11,7 +11,9 @@ namespace Xianxia.Rules
         readonly Land _t; readonly Climate _c;
         public float[] Surf, Ground, Flow, Fill;   // 地表水 m³、地下水 m³、本月流过的水 m³、填洼高度 m
         public int[] Down, Order;                   // 下游格（-1 = 入海）、处理顺序（上游在前）
-        public double Sea;                          // 海（m³）
+        public double Sea;                          // 海自开天以来的增减（m³）。海本量放 Sea0：7×10¹⁰ m³ 的 double 一个 ulp ≈ 15 g，每片成千上万笔几克的尿汗蒸发加上去，小于半 ulp 的整笔被吞（大图一月吞 ~65 kg）
+        public double Sea0;                         // 开天时的海量（m³），不再变
+        public double MetMade;                      // 身体代谢生出的水累计（m³）：养分氧化成 CO₂ + H₂O，同干物账的「呼出」，水账扣掉它才平
         const float Area = WorldField.CellMeters * WorldField.CellMeters;
         double[] _rowSea;                           // 并行时每行的海水增减，最后按行顺序加（结果确定）
         public Shape Fine;                          // 1b-2a：动过的大格，水交给细格算
@@ -26,7 +28,7 @@ namespace Xianxia.Rules
         {
             int n = WorldField.GW * WorldField.GH;
             Surf = new float[n]; Ground = new float[n]; Flow = new float[n]; _rowSea = new double[WorldField.GH];
-            Sea = 0; for (int i = 0; i < n; i++) if (_t.Height[i] < 0) Sea += -_t.Height[i] * Area;
+            Sea = 0; Sea0 = 0; for (int i = 0; i < n; i++) if (_t.Height[i] < 0) Sea0 += -_t.Height[i] * Area;
             Reroute();
         }
 
@@ -45,7 +47,10 @@ namespace Xianxia.Rules
         }
         // 格里平均水深：积水（湖、洼）按面积摊开；河道按河宽占格宽的份额摊开
         public float MeanDepth(int i) => Math.Max(Surf[i] / Area, ChanDepth(i) * Math.Min(1, ChanWidth(i) / WorldField.CellMeters));
-        public double TotalVolume() { double s = Sea; for (int i = 0; i < Surf.Length; i++) s += (double)Surf[i] + Ground[i]; return s; }
+        // 往格里加/减地表水、地下水：float 写回的舍入差记海（总量不变；同第 1 步「按实际写回值算」）
+        public void AddSurf(int i, float v) { float s0 = Surf[i]; Surf[i] = s0 + v; Sea += v - ((double)Surf[i] - s0); }
+        public void AddGround(int i, float v) { float g0 = Ground[i]; Ground[i] = g0 + v; Sea += v - ((double)Ground[i] - g0); }
+        public double TotalVolume() { double s = 0; for (int i = 0; i < Surf.Length; i++) s += (double)Surf[i] + Ground[i]; return s + Sea + Sea0; }   // 海本量最后加：先加它，后面上百万格每加一次都按 7×10¹⁰ 的 ulp 舍入，读数自带 ±百 kg 的噪
 
         // priority-flood：从海出发，得到填洼高度和下游（自带二叉小顶堆：Unity 的 .NET Standard 2.1 没有 PriorityQueue）
         public void Reroute()
@@ -125,7 +130,7 @@ namespace Xianxia.Rules
             // 2. 顺流向汇：洼地留到填洼高度，多的往下游
             foreach (int i in Order)
             {
-                if (Fine != null && Fine.Owned[i]) { Sea += Fine.Route(i, Flow); continue; }   // 动过的大格：细格上求水面、与四邻成对交换
+                if (Fine != null && Fine.Owned[i]) { double toSea = Fine.Route(i, Flow); Sea += toSea; continue; }   // 先算完再加：Route 里 Resync 也动 Sea，写成 Sea += Route() 会先读旧 Sea、把那些增减覆盖掉（大图一月漏 ~7 kg）；动过的大格：细格上求水面、与四邻成对交换
                 float keep = Math.Max(0, (Fill[i] - _t.Height[i]) * Area);
                 float pass = Surf[i] - keep;
                 if (pass <= 0) continue;
@@ -133,7 +138,7 @@ namespace Xianxia.Rules
                 if (d >= 0 && Fine != null && Fine.Owned[d])
                 {   // 流进动过的大格：从朝着来处的那条边进去；边上全是墙就进不去，留在原地
                     float took = Fine.Inflow(d, i, pass);
-                    Surf[i] -= took; Flow[i] += took;
+                    AddSurf(i, -took); Flow[i] += took;
                     continue;
                 }
                 double before = Surf[i];

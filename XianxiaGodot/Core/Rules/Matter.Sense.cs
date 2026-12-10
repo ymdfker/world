@@ -20,7 +20,7 @@ namespace Xianxia.Rules
         {
             var from = (t.At, t.Holder);
             t.At = at; t.Holder = at == Where.Ground ? 0 : holder; t.Fx = fx; t.Fy = fy;
-            if (at == Where.Ground && S != null) S.Touch(Shape.BigOf(fx, fy));
+            if (at == Where.Ground && S != null && Shape.InFine(fx, fy)) S.Touch(Shape.BigOf(fx, fy));   // 图外没有地形格可动
             if (from.Holder != t.Holder) Emit(fx, fy, new Signal { Show = Math.Max(Size(t), HandSize), Sound = 30, What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "Holder", From = from.Holder, To = t.Holder } });
             if (from.At != t.At) Emit(fx, fy, new Signal { Show = Size(t), What = new Change { Of = Subject.Thing, Id = t.Id, Prop = "At", From = from.At, To = t.At } });
         }

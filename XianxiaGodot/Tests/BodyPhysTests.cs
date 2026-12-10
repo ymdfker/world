@@ -19,7 +19,7 @@ public static class BodyPhysTests
             var gourd = w.Matter.Make(305, 305, (Comp.Water, 10)); gourd.At = Where.Body; gourd.Holder = b.Id;
             var meat = Meat(w, b, 3); var grain = Grain(w, b, 3);
             double sea0 = w.Water.Sea;   // 海量太大，直接加会吃掉精度：对变化量记账（本例不动地表水）
-            double Water() => (w.Water.Sea - sea0) * 1000 + w.Matter.All.Sum(t => (double)t.C[0]) - bs.All.Sum(x => (double)x.WaterLack);
+            double Water() => (w.Water.Sea - sea0) * 1000 + w.Matter.All.Sum(t => (double)t.C[0]) + bs.All.Sum(x => (double)BodyRules.BodyWater(x));   // 统一身体：身体按实重记，身体的水 = 身量 × 水比 − 缺水（流血会少身量）
             double Mass() => w.Matter.All.Sum(t => (double)t.Mass);
             double w0 = Water(), m0 = Mass(); float tc0 = b.Tc;
             BodyRules.Eat(b, meat, 2, w); BodyRules.Eat(b, grain, 2, w); BodyRules.Drink(b, gourd, 1, w);
@@ -88,7 +88,7 @@ public static class BodyPhysTests
             T.True(furred.Alive && furred.Tc > BodyRules.Frostbite, "皮衣不冻");
             T.True(byFire.Alive && byFire.Tc > BodyRules.Frostbite, "靠火不冻");
             T.True(furred.Worked > 0, "冷了发抖多耗能");
-            fur.C[0] = 2f; T.True(BodyRules.Insul(fur, BodyRules.Area(60)) < 0.5f * furred.Env.Rclo, "湿衣保温大打折扣");
+            fur.C[0] = 2f; float wr = BodyRules.Insul(fur, BodyRules.Area(60)) / furred.Env.Rclo; Console.WriteLine($"      湿衣热阻 / 干 = {wr:F2}"); T.True(wr <= 0.5f, "湿衣保温大打折扣（实测湿透约为干的一半，浸水 8–16%）");   // 原阈值 0.5 为拍定，现按实测：12 种鸟兽皮毛湿透约 1/2
             var hot = Mk(); hot.Env = new Env { On = true, Ta = 25, Wind = 1 }; var idle = Mk(); idle.Env = hot.Env;
             Stamina.Work(hot, 150, 7200); Stamina.Idle(idle, 7200);
             Console.WriteLine($"      25°C 重活两小时：体温 {hot.Tc:F2}（歇着 {idle.Tc:F2}），缺水 {hot.WaterLack:F2} kg");

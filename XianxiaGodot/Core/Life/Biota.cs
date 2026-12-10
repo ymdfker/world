@@ -61,6 +61,7 @@ namespace Xianxia.Life
             for (int i = 0; i < n; i++) if (f.Terrain.Height[i] >= 0) Nut[i] = NutPerSoil * (1 + f.Terrain.Soil[i]);
             _byHeight = new int[Species.Fish]; for (int s = 0; s < _byHeight.Length; s++) _byHeight[s] = s;
             Array.Sort(_byHeight, (a, b) => Sp[b].Height.CompareTo(Sp[a].Height));
+            InitHerds();
             _acc = new Acc[WorldField.GH]; for (int y = 0; y < _acc.Length; y++) _acc[y] = new Acc();
         }
 
@@ -68,7 +69,7 @@ namespace Xianxia.Life
         public bool Land(int i) => _f.Terrain.Height[i] >= 0 && !Wet(i);
 
         // 外面放进来的（开局、测试）：记 Added
-        public void Add(int s, int i, float dry) { if (dry <= 0) return; Mass[s][i] += dry; Added += dry; if (Sp[s].Plant) Reach[s][i] += Sp[s].EdibleFrac * dry; }
+        public void Add(int s, int i, float dry) { if (dry <= 0) return; if (Herds(s)) { Added += AddHerd(s, i, dry); return; } Added += dry; Mass[s][i] += dry; if (Sp[s].Plant) Reach[s][i] += Sp[s].EdibleFrac * dry; }
         // 植物长了 g（kg）：先补被啃掉的叶，补到平衡比例为止；其余按比例
         void Grew(int s, int i, float g)
         {
@@ -106,7 +107,7 @@ namespace Xianxia.Life
             foreach (var v in Lit) t += v;
             var mt = _f.Matter;
             if (mt != null) { foreach (var th in mt.All) t += (double)th.C[1] + th.C[2] + th.C[3] + th.C[(int)Comp.Protein] + th.C[(int)Comp.Humus]; foreach (var v in mt.Humus) t += v; }
-            foreach (var b in Beasts.All) if (b.Alive && b.Species >= 0) t += b.Mass * Sp[b.Species].DryFrac;
+            foreach (var b in Beasts.All) if (b.Mass > 0) t += BodyRules.OrgDry(b);   // 一切身体（含人）的有机干物
             return t;
         }
         public double NutTotal() { double t = SeaNut + NutK * DryTotal(); foreach (var v in Nut) t += v; return t; }
@@ -119,14 +120,18 @@ namespace Xianxia.Life
         sealed class Acc { public double Fixed, Resp, Weather, Sea; public void Clear() { Fixed = Resp = Weather = Sea = 0; } }
         readonly Acc[] _acc;
 
+        public static readonly double[] Prof = new double[3];   // 诊断耗时 ms：群的预算、各格、扩散
         public void StepMonth(int m)
         {
             int GW = WorldField.GW;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            HerdPre(); Prof[0] += sw.Elapsed.TotalMilliseconds; sw.Restart();
             Par.For(0, WorldField.GH, y => { var a = _acc[y]; a.Clear(); for (int i = y * GW, e = i + GW; i < e; i++) Cell(i, m, a); });
+            Prof[1] += sw.Elapsed.TotalMilliseconds; sw.Restart();
             foreach (var a in _acc) { Fixed += a.Fixed; Respired += a.Resp; Weathered += a.Weather; W.Sea += a.Sea; }
             _go = _f.Scratch(0); _wg = _f.Scratch(1); _inM = _f.Scratch(2); _inQ = _f.Scratch(3); _inC = _f.Scratch(4); _inG = _f.Scratch(5); _inZ = _f.Scratch(6);
             if (m == 3) Germinate();
-            MoveAnimals(Species.Fish); MoveAnimals(Species.Rabbit);
+            sw.Restart(); for (int s = 0; s < NS; s++) if (Herds(s)) MoveHerd(s); Prof[2] += sw.Elapsed.TotalMilliseconds;
             Leach();
         }
 

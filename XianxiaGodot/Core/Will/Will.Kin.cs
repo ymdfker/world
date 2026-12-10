@@ -37,18 +37,18 @@ namespace Xianxia.Volition
         bool Nursing(int who)
         {
             foreach (var f in M.With("MotherId"))
-                if (f.Value is int m && m == who && (f.Id == B.Id ? B.Age : M.Get(Subject.Body, f.Id, "Age")?.Value is int a ? a : 99) < 2) return true;
+                if (f.Value is int m && m == who && (f.Id == B.Id ? B.Age : M.Get(Subject.Body, f.Id, "Age")?.Value is float a ? a : 99) < Xianxia.Life.Species.Of(KindOf(f.Id)).WeanYr) return true;   // 还没断奶（他那一种的断奶年龄）
             return false;
         }
-        static Lot Milk(float kg)   // 奶当下就喝（算一月内吃得进）
-         => new Lot { Kg = kg, Keep = 1, Pro = BodyRules.MilkProt * kg };
+        Lot Milk(float kg)   // 奶当下就喝（算一月内吃得进）；奶里蛋白按我这一种
+         => new Lot { Kg = kg, Keep = 1, Pro = Xianxia.Life.Species.Of(B).MilkProt * kg };
 
         // 喂近处血亲：有奶喂奶；身上能吃的喂他一月需的量
         public List<Plan> Feeds(long tick)
         {
             var ps = new List<Plan>();
             Prep(tick);
-            bool milk = BodyRules.Lactating(B, tick) && B.Milked < BodyRules.MilkMax;
+            bool milk = BodyRules.Lactating(B, tick) && B.Milked < BodyRules.MilkMax(B);
             List<(Thing t, Lot l)> food = null;
             foreach (var t in Held()) { if (t.Worn) continue; var l = LotOf(t); if (l.Kg > 1e-3f) (food ??= new List<(Thing, Lot)>()).Add((t, l)); }
             if (!milk && food == null) return ps;
@@ -59,14 +59,14 @@ namespace Xianxia.Volition
                 var pos = PosOf(k);
                 if (milk)
                 {
-                    float kg = Math.Min(BodyRules.MilkMax - B.Milked, his.N);
+                    float kg = Math.Min(BodyRules.MilkMax(B) - B.Milked, his.N);
                     var pl = Near(new Plan { Other = k, Fed = kg }, pos);
                     pl.Add(new A { Verb = Verb.Feed, Other = o, Sec = kg * Verbs.SuckSecPerKg });
                     pl.KinGain = r * GainAdd(his, hs, Milk(kg));
                     pl.Gain = -Effort(_v, _stock, kg);
                     ps.Add(pl);
                 }
-                if (food == null || his.A < 2) continue;   // 两岁内吃不了干的（看得出的年纪）
+                if (food == null || his.A < Xianxia.Life.Species.Of(KindOf(k)).SolidYr) continue;   // 还吃不了干的（看得出的年纪、他那一种）
                 foreach (var (t, l) in food)
                 {
                     float kg = Math.Min(l.Kg, his.N), f = kg / l.Kg;
@@ -98,7 +98,7 @@ namespace Xianxia.Volition
             foreach (var (k, _) in KinNear(tick))
             {
                 float g = 0;
-                if (Nursing(k)) g = GainAdd(_v, _stock, Milk(Math.Min(BodyRules.MilkMax, _v.N)));
+                if (Nursing(k)) { var kb = Body(k); g = GainAdd(_v, _stock, Milk(Math.Min(kb != null ? BodyRules.MilkMax(kb) : _v.N, _v.N))); }
                 foreach (var l in StockOf(k)) g = Math.Max(g, GainAdd(_v, _stock, l));
                 if (g <= 0) continue;
                 best = Math.Max(best, Others.Expect(this, k, Effect.Out, false, false, tick) * g);
@@ -124,18 +124,21 @@ namespace Xianxia.Volition
             Prep(tick);
             float pc = Conceivable(who, tick); if (pc <= 0) return false;
             pl.KinGain = 0.5f * pc * Esteem.Of(this, who);
-            pl.Gain = -Effort(_v, _stock, pc * RaiseShare * BodyRules.NeedInfant * P.MaxKeep);
+            var sp = Xianxia.Life.Species.Of(B);   // 养一窝：初生的基础需要 × 窝数（我这一种）
+            pl.Gain = -Effort(_v, _stock, pc * RaiseShare * sp.Litter * BodyRules.BasalMonth(sp, sp.Birth) * P.MaxKeep);
             return true;
         }
-        // 怀上的把握：本体感（我）+ 记得的他（性别、年纪、两岁内的孩子）
+        // 怀上的把握：本体感（我）+ 记得的他（同种、性别、年纪、在喂奶的孩子）；一切物种同式，按我这一种的生育数据（发情季见 BodyRules.Fertile）
         float Conceivable(int who, long tick)
         {
-            if (B.Species >= 0 || B.Age < BodyRules.FertileFrom || who == B.Id) return 0;
+            var sp = Xianxia.Life.Species.Of(B);
+            if (B.Age < sp.FertileYr || who == B.Id || KindOf(who) != B.Species) return 0;
             if (!(M.Get(Subject.Body, who, "Female")?.Value is bool fem) || fem == B.Female) return 0;
-            int age = M.Get(Subject.Body, who, "Age")?.Value is int a ? a : 0;
-            if (age < BodyRules.FertileFrom) return 0;
-            if (B.Female) return BodyRules.Fertile(B, tick) ? BodyRules.ConceiveP : 0;
-            return Nursing(who) || age > Others.Seen(this, who).L * BodyRules.FertileEnd ? 0 : BodyRules.ConceiveP;
+            float age = M.Get(Subject.Body, who, "Age")?.Value is float a ? a : 0;
+            if (age < sp.FertileYr) return 0;
+            if (B.Female) return BodyRules.Fertile(B, tick) ? sp.ConceiveP : 0;
+            int mo = (int)(tick % 12) + 1; if (mo < sp.SeasonFrom || mo > sp.SeasonTo) return 0;   // 不在她那一种的发情季
+            return Nursing(who) || age > Others.Seen(this, who).L * sp.ReproEnd ? 0 : sp.ConceiveP;
         }
     }
 }

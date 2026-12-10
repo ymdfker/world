@@ -16,18 +16,16 @@ namespace Xianxia.Volition
         public const float Hp = 0.2f;            // 缺蛋白：储备吃完后每月（营养不良致死率量级）
         public const float Hnow = 30;             // 当下危象到致死边缘：每月（几天内）
         public const float Hs = 0.5f, Hh = 0.3f, Ha = 5e-4f;
-        public static float NeedOf(B b)
-        {
-            if (b.Species < 0 || b.NeedOverride >= 0) return BodyRules.Need(b);
-            return Xianxia.Life.Beast.NeedOf(Xianxia.Life.Species.All[b.Species], b, 20);
-        }
+        public float Cd, Hd, Pb;                  // 物种的冷、热致死核心温 °C；蛋白折能上限（份额）——读物种数据
+        public static float NeedOf(B b) => BodyRules.Need(b);
+        public static Vital Kind(Vital v, Xianxia.Life.Species sp) { v.Cd = sp.ColdDeath; v.Hd = sp.HeatDeath; v.Pb = sp.ProtBurnMax; return v; }
         public static Vital Of(B b)
         {
             float h = 0; foreach (var x in b.XueHurt) h += x;
             float bv = Math.Max(1e-3f, BodyRules.BloodVol(b));
             var v = new Vital { R = b.Reserve - b.Deficit, N = NeedOf(b), H = h / BodyRules.HurtK + BodyRules.BodyHurt(b), F = Stamina.Fmax(b), A = b.Age, L = b.Life,
                 Pr = b.ProtRes - b.ProtDef, Pn = BodyRules.ProtNeed(b), Wl = b.WaterLack / Math.Max(1, b.Mass), Tc = b.Tc, Bl = b.Bled / bv, Bd = b.Bleed / bv, Sl = b.Sleepy };
-            return Warmth(v, b, b.Env);
+            return Warmth(Kind(v, Xianxia.Life.Species.Of(b)), b, b.Env);
         }
         // 冷暖：在环境 e 里待下去，稳态体温与发抖多耗（发抖的能直接从储备走，见 Physio）
         public static Vital Warmth(Vital v, B b, Env e)
@@ -45,8 +43,9 @@ namespace Xianxia.Volition
         static float NowAt(Vital v, float Tc)
         {
             float thirst = Math.Max(0, (v.Wl - BodyRules.LackWeak) / (BodyRules.LackDie - BodyRules.LackWeak));
-            float cold = Tc <= 0 ? 0 : Math.Max(0, (35.5f - Tc) / (35.5f - BodyRules.ColdDeath));
-            float heat = Math.Max(0, (Tc - 39) / (BodyRules.HeatDeath - 39));
+            // 冷、热：从失温起点（人 35.5 = 致死 28 + 7.5）、中暑起点（人 39 = 致死 42 − 3）到致死线；起点按物种致死温同距平移
+            float cold = Tc <= 0 && v.Cd > 0 ? 0 : Math.Max(0, (v.Cd + 7.5f - Tc) / 7.5f);
+            float heat = Math.Max(0, (Tc - (v.Hd - 3)) / 3);
             float bleed = (v.Bl + v.Bd * BodyRules.ClotTau) / BodyRules.BleedDie;
             float sleep = Math.Max(0, (v.Sl - 1) / (Stamina.SleepDie - 1));   // 欠睡：同渴的式——过了一整天没睡（衰弱线）起，到不睡致死线
             return Hnow * (thirst + cold + heat + bleed * bleed + sleep);
