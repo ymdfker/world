@@ -195,6 +195,13 @@ namespace Xianxia.Volition
                 var hs = new List<Thing>(); foreach (var t in w.Held()) if (!t.Worn) hs.Add(t);
                 hs.Sort((a, b) => (a.Digestible / Math.Max(1e-4f, a.Mass)).CompareTo(b.Digestible / Math.Max(1e-4f, b.Mass)));
                 foreach (var t in hs) { if (load <= cap) break; p.Add(new A { Verb = Verb.Put, Target = t, Sec = Verbs.HandSec }); load -= t.Mass; }
+                // 穿着的也是身上的分量：还背不动就脱下放下（重的先）。原先穿着的从不放 → 孩子裹着 13.7 kg 的东西，22 m 外的水走不到，渴死
+                if (load > cap)
+                {
+                    var worn = new List<Thing>(); foreach (var t in w.Held()) if (t.Worn) worn.Add(t);
+                    worn.Sort((a, b) => b.Mass.CompareTo(a.Mass));
+                    foreach (var t in worn) { if (load <= cap) break; p.Add(new A { Verb = Verb.Doff, Target = t, Sec = Verbs.HandSec }); p.Add(new A { Verb = Verb.Put, Target = t, Sec = Verbs.HandSec }); load -= t.Mass; }
+                }
             }
             p.Add(new A { Verb = Verb.Walk, X = mx / WorldField.CellMeters, Y = my / WorldField.CellMeters, Sec = Verbs.WalkSecFor(w.B, load, mx / WorldField.CellMeters, my / WorldField.CellMeters) });
             p.Joules += Verbs.WalkJ * w.B.Mass * d;

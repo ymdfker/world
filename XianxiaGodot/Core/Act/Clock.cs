@@ -47,7 +47,9 @@ namespace Xianxia.Act
             }
             var ix = new BodyRules.EnvIndex(W);
             foreach (var b in B.All) b.Env = BodyRules.EnvOf(b, W, ix);
-            foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; Next(b); }
+            // 队首还没开工的（上回想事换了方案、手上那件半途作罢）：作罢那件到此刻之间身体照样过日子（失水、耗能），先歇到 Now。
+            //   原先只在一件做完时才补这段空档 → 每片都换方案的人（对抗近旁每片都想）身体时间冻住，过后一次补几百小时
+            foreach (var b in B.All) { if (!_synced.ContainsKey(b.Id)) _synced[b.Id] = Now; else if (b.Alive && b.Queue.Start < 0) Sync(b, Now); Next(b); }
             while (pq.TryPeek(out var b, out double t) && t <= until)
             {
                 pq.Dequeue();

@@ -65,9 +65,16 @@ namespace Xianxia.Volition
                 float ks = Current + CurThreat - P.Wt[0] * ThreatRisk(keep);
                 if (pick.Score <= ks + P.Stick) { Started = now; Rethink = false; Heard.Clear(); return; }
             }
+            if (SameAsQueue(pick)) { Current = pick.Score; CurThreat = pick.Threat; Started = now; Rethink = false; Heard.Clear(); return; }   // 想来想去还是手上这件：接着做，不从头再来
             B.Queue = new Queue(); foreach (var a in pick.Acts) B.Queue.Add(a); B.Asleep = false;   // 换了事做：不再睡
             Current = pick.Score; CurThreat = pick.Threat; Started = now; Rethink = false; Heard.Clear();
             Chose(pick, now);
+        }
+        bool SameAsQueue(Plan p)
+        {
+            if (p.Acts.Count != B.Queue.Count || p.Acts.Count == 0) return false;
+            int i = 0; foreach (var a in B.Queue.Items) { var b = p.Acts[i++]; if (a.Verb != b.Verb || a.Target != b.Target || a.Other != b.Other || a.Prey != b.Prey || a.Fx != b.Fx || a.Fy != b.Fy || !a.Push.Same(b.Push) || (a.Verb == Verb.Walk && (a.X != b.X || a.Y != b.Y))) return false; }
+            return true;
         }
         // 挑：候选 = 歇 + 倒推出的 + 闲时练记得的别的做法 + 应对威胁 + 说话 + 喂血亲、哭（drop：调用方不能做的）；打分取高（不排队）
         public Plan Choose(double now, long tick, out bool urgent, Predicate<Plan> drop = null)

@@ -39,7 +39,9 @@ namespace Xianxia.Body
         // 自养份额 = ρ/ρ₁ + 丹田/DanBase；淬到 ρ₁（筑基身体的常态）或丹田凝满即完全不用吃。玩家可用 Bigu 直接关掉饥饿
         public static float SelfSustain(Body b) => Math.Min(1f, b.Rho / Rho1 + b.Dantian / DanBase);
         public static float Need(Body b) => b.Bigu ? 0 : (1 - SelfSustain(b)) * (b.NeedOverride >= 0 ? b.NeedOverride : b.Age < 2 ? NeedInfant : b.Age < 16 ? NeedChild : NeedAdult);
-        public static float Weak(Body b) => b.Deficit > 0 || b.WaterLack > LackWeak * b.Mass ? 0.5f : 1;   // 亏空、失水期间衰弱
+        // 亏空期间衰弱（原式）；失水：最大肌力随失水比例小幅下降——失水 3–4 % 体重时力量约 −2 %（Judelson 2007 综述，Sports Med 37:907）→ 每 1 % 失水约 −0.6 %。
+        //   原式失水过 5 % 就力气减半，叠上伤 → 背不动自己穿的衣、走不到几十米外的水边
+        public static float Weak(Body b) => (b.Deficit > 0 ? 0.5f : 1) * Math.Max(0, 1 - 0.6f * b.WaterLack / Math.Max(1, b.Mass));
 
         // 自己吃（两岁以下自己吃不了）。kg：吃下多少（整样东西按比例）。返回吃下的 kg
         public static float Eat(Body b, Thing food, float kg, WorldField w) => b.Age < 2 ? 0 : Into(b, b, food, kg, w);
@@ -114,7 +116,10 @@ namespace Xianxia.Body
         public static bool Fertile(Body w, long tick) => w.Female && w.Alive && w.Age >= FertileFrom && w.Age <= w.Life * FertileEnd && w.PregnantAt < 0 && !Lactating(w, tick);
 
         // 喂奶：奶是母亲身体出的，母亲本月就得多吃这么多；母亲亏空时奶减半；一月合计不过 MilkMax；月月喂就一直有奶
-        public static float Nurse(Body w, Body b, float kg, long tick)
+        // 奶里的水：人奶约 0.67 kcal/g ≈ 2.8 MJ/kg（WHO 2002, Complementary feeding）、含水 87.5 %（Jenness 1979）；
+        //   kg 按可消化物（16 MJ/kg）记 → 每 kg 约 5.7 kg 奶、5 kg 水。原先喂奶只给能量不给水，吃奶的孩子只能自己去喝
+        public const float MilkJPerKg = 2.8e6f, MilkWater = 0.875f;
+        public static float Nurse(Body w, Body b, float kg, long tick, WorldField wf = null)
         {
             if (w == null || b == null || w == b || !Lactating(w, tick) || !b.Alive || Dist(w, b) > Reach) return 0;
             kg = Math.Min(kg, MilkMax * (w.Deficit > 0 ? 0.5f : 1) - w.Milked);   // 一月出奶有限
@@ -122,6 +127,8 @@ namespace Xianxia.Body
             if (kg <= 0) return 0;
             float p = MilkProt * kg;   // 奶里的蛋白（同样从母亲账上出）
             b.Eaten += kg - p; w.Eaten -= kg - p; b.EatenPro += p; w.EatenPro -= p;
+            float water = kg * Xianxia.Act.Stamina.JPerKg / MilkJPerKg * MilkWater;   // 水从母亲身上出，进孩子身体（多的尿走归海）
+            if (wf?.Water != null) { w.WaterLack += water; Hydrate(b, water, wf); }   // 没有水循环的世界（多代搭架）不记水，同 Physio 只在 Env.On 时失水
             w.LactUntil = tick + 1;
             return kg;
         }

@@ -114,7 +114,7 @@ namespace Xianxia.Act
                     if (b.Species >= 0) { if (w?.Biota != null) { if (a.Prey >= 0) Graze(b, w.Biota, a.Prey); else foreach (int p in Xianxia.Life.Species.All[b.Species].Eats) Graze(b, w.Biota, p); } }   // 动物：在够得着的范围里啃（Prey −1：食谱里的都啃，胃满即止）
                     else BodyRules.Eat(b, a.Target, Bite(a.Target, a.Sec), w);
                     break;
-                case Verb.Feed: if (a.Target == null) BodyRules.Nurse(b, a.Other, (float)(a.Sec / SuckSecPerKg), w?.Tick ?? 0); else BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;   // 无东西 = 喂奶
+                case Verb.Feed: if (a.Target == null) BodyRules.Nurse(b, a.Other, (float)(a.Sec / SuckSecPerKg), w?.Tick ?? 0, w); else BodyRules.Feed(b, a.Other, a.Target, Bite(a.Target, a.Sec), w); break;   // 无东西 = 喂奶
                 case Verb.Speak: if (loud > 0) { if (a.Said == null) BodyRules.Cry(b, w, a.Db + db); else BodyRules.Speak(b, w, a.Said, a.Db + db); } break;
                 case Verb.Mate: if (a.Other != null) { var rr = new Random((int)(w?.Tick ?? 0) * 7919 ^ b.Id * 31 ^ a.Other.Id); BodyRules.Conceive(b, a.Other, w?.Tick ?? 0, rr.NextDouble); } break;   // 同房（两人都应了才排得上）
                 case Verb.Swear: if (a.Said is Clause[] cl) BodyRules.Swear(c.B, b, w?.Tick ?? 0, cl); break;

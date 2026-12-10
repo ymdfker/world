@@ -168,7 +168,9 @@ namespace Xianxia.Body
             b.Bled = Math.Max(0, b.Bled - 0.04f * b.Mass * hf);
         }
         // 身上的伤折成与经脉伤同一量纲
-        public static float BodyHurt(Body b) => b.Bruise + 100 * b.Wound + 2 * b.Bled / Math.Max(1e-3f, BloodVol(b));
+        // 各伤按「占致死量的份额」折：挫伤 / 致死挫伤（Work.BruiseDie，按体重）、失血 / 致死失血（BleedDie × 血量）。
+        //   原式挫伤按份数直接加（致死 50 份）而失血到致死才 0.8 —— 量纲不一：挨几拳（3 份，致死量的 6 %）力气就剩四分之一
+        public static float BodyHurt(Body b) => b.Bruise / (Xianxia.Act.Work.BruiseDie * Math.Max(1, b.Mass) / 60) + 100 * b.Wound + b.Bled / (BleedDie * Math.Max(1e-3f, BloodVol(b)));
 
         // 进身体的水：先补缺，多的尿走归海
         static void Hydrate(Body b, float kg, WorldField w)
