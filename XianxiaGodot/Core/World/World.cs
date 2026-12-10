@@ -29,6 +29,7 @@ namespace Xianxia.Worlds
         public readonly double[] Prof = new double[8]; public long Percepts, Decides;   // 耗时：0 建表 1 感知 2 记 3 想 4 钟 5 吃/死 6 月末天地 7 月末身体
         public int Slices, FightSlices; public Action<World, double> OnSlice;   // 每片之后（诊断用）
         readonly Dictionary<int, long> _seen = new Dictionary<int, long>();   // 各身体感知到的信号编号
+        readonly Dictionary<int, (int blk, long day)> _fseen = new Dictionary<int, (int, long)>();
         readonly Dictionary<int, (int cell, long seq)> _tseen = new Dictionary<int, (int, long)>(); long _day = -1;
         double _lastCoarse = -1e9; public float FightNear = 50; public double FightSlice = 600;
         bool _coarseDue(double now) => now - _lastCoarse >= Slice;            // 对抗再久，其余人也每一时辰照常感知、想一回
@@ -69,9 +70,10 @@ namespace Xianxia.Worlds
                 long last = W.Signals.Last;
                 long lastT = Traces.LastSeq; bool day = (long)(c.Now / 86400) != _day; _day = (long)(c.Now / 86400);
                 var sc = new Scene(W, Bs.All) { SinceOf = b => _seen.TryGetValue(b.Id, out var v) ? v : 0,
-                    TraceSince = b => !day && _tseen.TryGetValue(b.Id, out var v) && v.cell == b.Cell ? v.seq : 0 };   // 挪了窝、或新的一天（光变了），痕迹重看一遍
+                    TraceSince = b => !day && _tseen.TryGetValue(b.Id, out var v) && v.cell == b.Cell ? v.seq : 0,   // 挪了窝、或新的一天（光变了），痕迹重看一遍
+                    FarDue = b => !(_fseen.TryGetValue(b.Id, out var v) && v.blk == FarSight.BlockOf(b.Cell) && v.day == _day) };   // 远看：换了一片地、或新的一天
                 var ps = Perception.All(sc, alive);
-                foreach (var b in alive) { _seen[b.Id] = last; _tseen[b.Id] = (b.Cell, lastT); }
+                foreach (var b in alive) { _seen[b.Id] = last; _tseen[b.Id] = (b.Cell, lastT); if (b.Species < 0 && b.Alive && Organs.Eye(b) > 0) _fseen[b.Id] = (FarSight.BlockOf(b.Cell), _day); }
                 if (alive.Count == Bs.All.Count || fighters.Count == 0) _lastCoarse = c.Now;
                 Prof[1] += t0.Elapsed.TotalSeconds; t0.Restart();
                 foreach (var l in ps) Percepts += l.Count;

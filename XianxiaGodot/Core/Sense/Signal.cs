@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace Xianxia.Sense
 {
-    public enum Subject : byte { None, Body, Thing, Cell }
+    public enum Subject : byte { None, Body, Thing, Cell, Patch }   // Patch：远看的一片地（FarSight.Block × Block 大格）
 
     // 状态或变化：Of 的第 Id 个的 Prop 属性从 From 变成 To（From 为空 = 只是当前状态）。Prop 只用物理属性名（字段名），不用事件名
     public sealed class Change

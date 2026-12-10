@@ -43,6 +43,7 @@ namespace Xianxia.Rules
         public Matter Matter;
         public Xianxia.Sense.Signals Signals;         // 2a：改世界时发信号（可空）
         public Climate Climate => _c; public Land Land => _t;
+        public readonly Dictionary<int, float> TraceMax = new Dictionary<int, float>();   // 各大格里最显眼的痕迹（大小 × 深浅比，米）：看痕迹时先按它跳过看不见的格（只为省算）
         public readonly Dictionary<int, List<Xianxia.Sense.Trace>> Traces = new Dictionary<int, List<Xianxia.Sense.Trace>>();   // 2a：地面痕迹，按大格存（不为留痕建细格）
 
         public Shape(Land t, Climate c, Water w) { _t = t; _c = c; _w = w; Owned = new bool[WorldField.GW * WorldField.GH]; }

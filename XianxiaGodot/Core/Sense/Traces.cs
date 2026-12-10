@@ -45,9 +45,11 @@ namespace Xianxia.Sense
                     for (int i = l.Count - 1; i >= 0; i--)
                         if (l[i].Fx == t.Fx && l[i].Fy == t.Fy && (l[i].Depth -= TrampleK) <= 0) l.RemoveAt(i);
                 l.Add(t);
+                float sz = Seen(t); if (!s.TraceMax.TryGetValue(big, out var mx0) || sz > mx0) s.TraceMax[big] = sz;
             }
         }
 
+        public static float Seen(Trace t) => t.Size * Math.Min(1, t.Depth / Perception.TraceDepthSeen);   // 看上去多大（浅的按比例淡，同 Perception）
         public static IEnumerable<Trace> At(Shape s, int big) => s.Traces.TryGetValue(big, out var l) ? l : (IEnumerable<Trace>)Array.Empty<Trace>();
 
         // 这一格的地面软不软：还有土（天然土没挖穿，或上面堆了不是石头的料）才踩得出印
@@ -76,8 +78,9 @@ namespace Xianxia.Sense
                     if (t.Depth <= 0) l.RemoveAt(i);
                 }
                 if (l.Count == 0) dead.Add(big);
+                else { float mx = 0; foreach (var t in l) mx = Math.Max(mx, Seen(t)); s.TraceMax[big] = mx; }
             }
-            foreach (var b in dead) s.Traces.Remove(b);
+            foreach (var b in dead) { s.Traces.Remove(b); s.TraceMax.Remove(b); }
         }
     }
 }

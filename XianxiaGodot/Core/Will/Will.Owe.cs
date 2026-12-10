@@ -53,13 +53,21 @@ namespace Xianxia.Volition
         void Outcome()
         {
             Judge();
+            if (_pulled != 0 && !Pulling())
+            {   // 拉别人身上的一件：拉到了就记下归我；抓了个空（他手上已没有）就那条「他拿着」的记忆作废（同地上的没找着）
+                var t = Find(_pulled);
+                if (HoldsId(_pulled)) M.Note(new Fact { Of = Xianxia.Sense.Subject.Thing, Id = _pulled, Prop = "Holder", Value = B.Id, Tick = _tick, X = Mx, Y = My, Clarity = Xianxia.Sense.Organs.SelfClarity }, _tick);
+                else if (t == null || t.At != Where.Body || t.Holder != _pullFrom) { M.Drop(new Key(Xianxia.Sense.Subject.Thing, _pulled, "Looks")); M.Drop(new Key(Xianxia.Sense.Subject.Thing, _pulled, "Holder")); }
+                _pulled = 0;
+            }
             if (_took == 0) return;
             foreach (var a in B.Queue.Items) if (a.Verb == Verb.Take && (a.Target?.Id ?? _tookT) == _took) return;
             if (HoldsId(_took)) M.Note(new Fact { Of = Xianxia.Sense.Subject.Thing, Id = _took, Prop = "Holder", Value = B.Id, Tick = _tick, X = Mx, Y = My, Clarity = Xianxia.Sense.Organs.SelfClarity }, _tick);
             else { M.Drop(new Key(Xianxia.Sense.Subject.Thing, _took, "Looks")); M.Drop(new Key(Xianxia.Sense.Subject.Thing, _took, "Holder")); }
             _took = 0;
         }
-        int _tookT = -1;
+        int _tookT = -1, _pulled, _pullFrom;
+        bool Pulling() { foreach (var a in B.Queue.Items) if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull && a.Other != null && a.Other.Id == _pullFrom) return true; return false; }
 
         // 自己试一回：照哪条做法、当时在场的条件、用的东西
         Recipe _try; HashSet<string> _tryAt; HashSet<int> _tryIds; int _tryTool; double _tryT0;
@@ -119,7 +127,8 @@ namespace Xianxia.Volition
         {
             OnChose?.Invoke(this, p, now);
             Chosen(p);
-            _took = 0;
+            _took = 0; _pulled = 0;
+            foreach (var a in p.Acts) if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull && a.Other != null && p.From != null && p.From.Of == Xianxia.Sense.Subject.Thing) { _pulled = p.From.Id; _pullFrom = a.Other.Id; }
             foreach (var a in p.Acts) if (a.Verb == Verb.Take && p.From != null && p.From.Of == Xianxia.Sense.Subject.Thing) { _took = p.From.Id; _tookT = a.Target == null ? p.From.Id : -1; }
             if (p.Note is Offer om && om.Want == Speech.Mate) Asked[om.To] = _tick;
             foreach (var a in p.Acts) if (a.Verb == Verb.Speak && a.Said == null) Cried = _tick;

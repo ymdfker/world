@@ -142,6 +142,7 @@ namespace Xianxia.Sense
         }
         float _fireReachMax => _frm ??= ComputeReach(); float? _frm;
         float ComputeReach() { float r = 0; foreach (var f in Fires) r = Math.Max(r, FireReach(f.K)); return r; }
+        public Func<Body, bool> FarDue;   // 远看该不该再看一遍（驱动给；空 = 不远看）
         public float MaxLight;   // 找候选用的最亮处估计（含多处火叠加）
         public float MaxBody = 0.1f;   // 场景里最大的身体（米），定找候选的范围
 

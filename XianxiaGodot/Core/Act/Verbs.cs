@@ -156,7 +156,7 @@ namespace Xianxia.Act
                     }
                     if (sec >= a.Sec) Work.Strike(b, a.Tool, a.Target, a.Push, w, c, loud); return sec;   // 一下没挥完不算
                 case Mode.Rub: return Work.Rub(b, a.Tool, a.Target, a.Push, sec, w, c, loud);
-                case Mode.Pull: if (a.Other != null && a.Target != null) Work.Pull(b, a.Other, a.Target, w, c, sec); return sec;
+                case Mode.Pull: if (a.Other != null && a.Target != null && a.Target.At == Where.Body && a.Target.Holder == a.Other.Id) Work.Pull(b, a.Other, a.Target, w, c, sec); return sec;   // 他手上已没有这件：抓了个空
                 default: Work.Press(b, a.Tool, a.Target, a.Push, w, c, a.Said, loud); return sec;   // 带内容即写刻
             }
         }

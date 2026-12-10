@@ -79,6 +79,7 @@ namespace Xianxia.Volition
                 }
             }
             if (g.Food && w.B.Species >= 0 && w.World?.Biota != null) { Graze(w, all); Forage(w, all, tick); }
+            if (g.Food && w.B.Species < 0) Far(w, all, tick);
             if (depth > 0)
                 foreach (var r in m.Recipes)
                 {
@@ -176,6 +177,7 @@ namespace Xianxia.Volition
         static float Near(Plan p) => p.P / (1 + (float)p.Sec / 3600);
         static int Kind(Plan p)
         {
+            if (p.From != null && p.From.Of == Subject.Patch) return 7;
             if (p.Recipe != null) return 4; if (p.Kill) return 2; if (p.Other != 0) return 3;
             foreach (var a in p.Acts) { if (a.Verb == Verb.Take) return 0; if (a.Verb == Verb.Force && a.Push.Mode == Mode.Pull) return 1; if (a.Verb == Verb.Eat) return 5; }
             return 6;
@@ -270,6 +272,37 @@ namespace Xianxia.Volition
             float kg = Math.Min(ripe, (float)(Work.PickDry * PickSec));
             pl.Get = new Lot { Kg = kg * w.Edible(Comp.Sugar), Keep = w.KeepOfComp(Comp.Sugar), Pro = 0.05f * kg };
             return pl;
+        }
+        // 远处的一片（4a 觅食）：走去那片、摘一阵。到手估 = 这片平均每格有多少（走进去看过的就用看到的；只远看过的按这种草木的经验），至多一阵摘得下的（摘只摘脚下一格）；
+        //   把握 = 记得多牢 × 信不信（同别的记忆）。近处看得清一格一格的不在此列（那里有 Pick）。只细算「到手 × 把握 / 耗时」最好的几片
+        public const int FarCands = 3;
+        static void Far(Will w, List<Plan> all, long tick)
+        {
+            var m = w.M; float near = Perception.LandR * WorldField.CellMeters, cap = (float)(Work.PickDry * PickSec);
+            var best = new List<(Fact f, float kg, float v)>();
+            foreach (var f in m.With("Veg"))
+            {
+                if (f.Of != Subject.Patch || !(f.Value is int veg)) continue;
+                float d = Will.Dist(w.Mx, w.My, f.X, f.Y); if (d <= near) continue;
+                float y = m.Get(Subject.Patch, f.Id, "Yield")?.Value is float seen ? seen : m.ExpectYield(veg);
+                if (!(y > 0)) continue;
+                float kg = Math.Min(cap, y), p = Math.Min(1, m.Cur(f, tick)) * m.Belief(f);
+                float v = kg * p / (1 + (d / Verbs.WalkV + (float)PickSec) / 3600);
+                if (best.Count < FarCands || v > best[best.Count - 1].v)
+                {
+                    best.Add((f, kg, v)); best.Sort((a, b) => b.v != a.v ? b.v.CompareTo(a.v) : a.f.Id.CompareTo(b.f.Id));
+                    if (best.Count > FarCands) best.RemoveAt(best.Count - 1);
+                }
+            }
+            foreach (var (f, kg, _) in best)
+            {
+                var pl = new Plan { From = f, P = Math.Min(1, m.Cur(f, tick)) * m.Belief(f) };
+                WalkTo(w, pl, f.X, f.Y);
+                pl.Add(new A { Verb = Verb.Force, Push = Push.Pull(PickN), Sec = PickSec });
+                pl.Joules += PickN * Stamina.VIso * (float)PickSec;
+                pl.Get = new Lot { Kg = kg * w.Edible(Comp.Sugar), Keep = w.KeepOfComp(Comp.Sugar), Pro = 0.05f * kg };
+                all.Add(pl);
+            }
         }
         // 喝（4a）：渴了走到记得的水边（或脚下就是）喝够；值 = 喝前喝后的风险率之差（同 Vital.Now 的渴）
         public const int DrinkCands = 3;

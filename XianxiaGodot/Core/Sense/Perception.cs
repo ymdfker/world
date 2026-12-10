@@ -77,6 +77,7 @@ namespace Xianxia.Sense
                 }
                 if (sc.S != null) SeeTraces(sc, me, eye, mx, my, mz, into);
                 SeeLand(sc, me, eye, mx, my, into);
+                if (me.Species < 0 && sc.FarDue != null && sc.FarDue(me)) FarSight.Look(sc, me, eye, mx, my, mz, into);   // 远看：换了一片地、或新的一天（光变了）才再看
             }
 
             // ---------- 信号：声、看得见的变化、灵气扰动 ----------
@@ -229,13 +230,22 @@ namespace Xianxia.Sense
             long since = sc.TraceSince != null ? sc.TraceSince(me) : 0;
             float r = eye * sc.MaxLight * Traces.MaxSize;
             if (sc.S.Traces.Count == 0) return;
+            var paths = new Dictionary<int, PathInfo>();
+            float cmM = WorldField.CellMeters, lightMax = eye * sc.MaxLight;
+            bool Hidden(int big)
+            {   // 这格最显眼的痕迹在格里离我最近的一点也看不见：整格跳过（与逐条看结果相同，只为省算）
+                if (!sc.S.TraceMax.TryGetValue(big, out var sz)) return true;
+                float x0 = big % WorldField.GW * cmM, y0 = big / WorldField.GW * cmM;
+                float dx = Math.Max(0, Math.Max(x0 - mx, mx - x0 - cmM)), dy = Math.Max(0, Math.Max(y0 - my, my - y0 - cmM));
+                return lightMax * sz / Math.Max(0.5f, MathF.Sqrt(dx * dx + dy * dy)) < 1;
+            }
             if (sc.S.Traces.Count < (2 * r / WorldField.CellMeters + 1) * (2 * r / WorldField.CellMeters + 1))
             {   // 痕迹稀：直接过一遍有痕迹的大格
                 foreach (var kv in sc.S.Traces)
                 {
                     float cx = (kv.Key % WorldField.GW + 0.5f) * WorldField.CellMeters, cy = (kv.Key / WorldField.GW + 0.5f) * WorldField.CellMeters;
-                    if (Math.Abs(cx - mx) > r + 10 || Math.Abs(cy - my) > r + 10) continue;
-                    SeeTraceList(sc, eye, mx, my, mz, kv.Value, into, since);
+                    if (Math.Abs(cx - mx) > r + 10 || Math.Abs(cy - my) > r + 10 || Hidden(kv.Key)) continue;
+                    SeeTraceList(sc, eye, mx, my, mz, kv.Value, into, since, paths);
                 }
                 return;
             }
@@ -244,17 +254,20 @@ namespace Xianxia.Sense
             for (int by = by0; by <= by1; by++)
                 for (int bx = bx0; bx <= bx1; bx++)
                 {
-                    if (sc.S.Traces.TryGetValue(WorldField.Idx(bx, by), out var l)) SeeTraceList(sc, eye, mx, my, mz, l, into, since);
+                    int bi = WorldField.Idx(bx, by); if (Hidden(bi)) continue;
+                    if (sc.S.Traces.TryGetValue(bi, out var l)) SeeTraceList(sc, eye, mx, my, mz, l, into, since, paths);
                 }
         }
-        static void SeeTraceList(Scene sc, float eye, float mx, float my, float mz, List<Trace> l, List<Percept> into, long since = 0)
+        static void SeeTraceList(Scene sc, float eye, float mx, float my, float mz, List<Trace> l, List<Percept> into, long since, Dictionary<int, PathInfo> paths)
         {
                     foreach (var t in l)
                     {
                         if (t.Seq <= since) continue;   // 上回已看过（主循环按人给）
                         float tx = t.Fx + 0.5f, ty = t.Fy + 0.5f, d = Math.Max(0.5f, Dist(mx, my, tx, ty));
                         float c = eye * sc.LightAt(tx, ty) * t.Size * Math.Min(1, t.Depth / TraceDepthSeen) / d; if (c < 1) continue;
-                        var p = sc.Path(mx, my, mz, tx, ty, sc.Ground(tx, ty) + 0.05f); if (p.Ground || p.Walls > 0) continue;
+                        int key = t.Fy * Shape.FW + t.Fx;   // 同一细格的痕迹视线相同：一次看只算一回
+                        if (!paths.TryGetValue(key, out var p)) paths[key] = p = sc.Path(mx, my, mz, tx, ty, sc.Ground(tx, ty) + 0.05f);
+                        if (p.Ground || p.Walls > 0) continue;
                         c *= MathF.Exp(-p.Leaf); if (c < 1) continue;
                         var g = Organs.GradeOf(c);
                         Trace seen = null;

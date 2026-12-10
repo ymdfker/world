@@ -159,9 +159,15 @@ namespace Xianxia.Worlds
             var (gx, gy) = Sites[g]; var water = new List<int>();
             for (int y = gy - gp.WaterR; y <= gy + gp.WaterR; y++) for (int x = gx - gp.WaterR; x <= gx + gp.WaterR; x++)
                     if (WorldField.InMap(x, y) && W.Water.Surf[WorldField.Idx(x, y)] >= BodyRules.RiverM3) water.Add(WorldField.Idx(x, y));
+            // 住在这儿的人也知道近旁各种草木的地大致结多少（开局记忆，同上）：营地近旁每片的「顶上草木 → 平均每格摘得下」
+            var yields = new List<(int veg, float y)>(); int r0 = gp.WaterR / FarSight.Block;
+            { int gb = FarSight.BlockOf(WorldField.Idx(gx, gy)), bx0 = gb % FarSight.BW, by0 = gb / FarSight.BW;
+              for (int by = by0 - r0; by <= by0 + r0; by++) for (int bx = bx0 - r0; bx <= bx0 + r0; bx++)
+                  { if (bx < 0 || by < 0 || bx >= FarSight.BW || by >= FarSight.BH) continue; int blk = by * FarSight.BW + bx, veg = FarSight.VegOf(W, blk); if (veg >= 0) yields.Add((veg, FarSight.YieldOf(W, blk))); } }
             foreach (var me in mem)
             {
                 var m = Ms.Of(me);
+                foreach (var (veg, y) in yields) m.LearnYield(veg, y);
                 foreach (int i in water) { float cx = (i % WorldField.GW + 0.5f) * WorldField.CellMeters, cy = (i / WorldField.GW + 0.5f) * WorldField.CellMeters; m.Note(new Fact { Of = Subject.Cell, Id = i, Prop = "Water", Value = true, Tick = t, X = cx, Y = cy, Clarity = 20 }, t); }
                 foreach (var o in mem)
                 {
